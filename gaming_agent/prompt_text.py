@@ -8,7 +8,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 RETRY = re.compile(r"\b(?:retry|try again|restart|game over)\b")
 CONTINUE = re.compile(r"\bcontinue\b")
-REWARD = re.compile(r"\b(?:bonus|reward|combo|level up)\b|^\+\d+$")
+REWARD = re.compile(r"\b(?:bonus|reward|combo|level up)\b")
+BONUS_AMOUNT = re.compile(r"^\+\d+$", re.MULTILINE)
 CLAIM = re.compile(r"\b(?:claim|collect|redeem)\b")
 GLYPH_SIZE = (8, 12)
 WORDS = ("retry", "restart", "continue", "try", "again", "game", "over",
@@ -133,9 +134,12 @@ def classify_prompt(image, *, button=False):
             continue
         lines = _lines(mask)
         if button:
-            lines = (" ".join(lines),)
+            label = "\n".join(lines)
+            reward |= BONUS_AMOUNT.search(label) is not None
+            claim |= BONUS_AMOUNT.search(label) is not None and CLAIM.search(label) is not None
+            lines = (label.replace("\n", " "),)
         for text in lines:
-            reward_line = REWARD.search(text) is not None
+            reward_line = REWARD.search(text) is not None or BONUS_AMOUNT.fullmatch(text) is not None
             claim |= reward_line and CLAIM.search(text) is not None
             reward |= reward_line
             retry |= RETRY.search(text) is not None
