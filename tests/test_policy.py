@@ -126,7 +126,8 @@ def test_menu_play_clause_is_not_a_gameplay_binding():
     assert policy.step(title, tool_specs())[1]["key"] == "Enter"
     for _ in range(2):
         assert policy.step(field, tool_specs())[0] == "wait"
-    assert policy.step(field, tool_specs()) == ("skip", {})
+    assert not policy.brief.controls.keys_for("gameplay")
+    assert policy.step(field, tool_specs())[1]["key"] == "ArrowLeft"
 
 
 def test_objective_prose_does_not_bind_restart_key_during_play():
