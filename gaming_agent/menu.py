@@ -85,6 +85,19 @@ def _difference(a, b):
     return float((np.max(np.abs(a.astype(np.int16) - b), axis=2) > 22).mean())
 
 
+def _new_text_row(previous, image):
+    if previous is None or previous.shape != image.shape:
+        return None
+    h, w = image.shape[:2]
+    start, stop = h // 10, h - h // 10
+    brighter = (image[start:stop].astype(np.int16) - previous[start:stop]).max(axis=2) > 12
+    for y in np.flatnonzero(brighter.sum(axis=1) >= .16 * w):
+        columns = np.flatnonzero(brighter[y])
+        if np.count_nonzero(np.diff(columns) > 1) >= 5:
+            return y + start, columns
+    return None
+
+
 class MenuNavigator:
     def __init__(self, brief):
         self.start, self.restart, self.click, self.any_key = _input_hints(brief.text.lower())
@@ -92,6 +105,7 @@ class MenuNavigator:
         self.started = False
         self.state = "loading"
         self.previous = self.anchor = None
+        self.title = self.prompt = None
         self.quiet = 0
         self.turn = 0
         self.tried = set()
@@ -100,9 +114,21 @@ class MenuNavigator:
 
     def step(self, image, actions, jpeg=None):
         self.turn += 1
-        motion = _difference(self.previous, image)
+        previous = self.previous
+        motion = _difference(previous, image)
         self.previous = image
         self.quiet = self.quiet + 1 if motion is not None and motion < .007 else 0
+        if self.started and self.restart:
+            if self.prompt is not None:
+                y, columns, text = self.prompt
+                if previous.shape != image.shape or _difference(text, image[y, columns][None]) > .25:
+                    self.prompt = None
+            if self.prompt is None and motion is not None and 0 < motion < .05:
+                row = _new_text_row(previous, image)
+                if row is not None:
+                    y, columns = row
+                    self.prompt = y, columns, image[y, columns][None]
+                    self.quiet = 0
         if self.pending and self.turn - self.pending[0] < 3:
             return actions.make("wait", duration_ms=150)
 
@@ -123,7 +149,9 @@ class MenuNavigator:
         elif not self.started and (self.start or self.any_key):
             state = "menu"
         elif self.started and self.restart and self.quiet >= 5:
-            state = "dialog"
+            title_delta = _difference(self.title, image)
+            at_title = title_delta is not None and title_delta < .04
+            state = "dialog" if self.prompt is not None or at_title else "playing"
         else:
             state = "playing"
 
@@ -132,6 +160,8 @@ class MenuNavigator:
             _, choice, source = self.pending
             if state == "menu" and not modal and source == "menu" and changed is not None and changed > .007:
                 state = "playing"
+                if self.start and changed > .08:
+                    self.title = self.anchor
             if state == "playing" and changed is not None and changed > .012:
                 self.worked[source] = choice
             self.pending = None

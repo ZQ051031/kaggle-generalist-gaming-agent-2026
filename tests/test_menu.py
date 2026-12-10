@@ -50,6 +50,9 @@ def test_uses_brief_start_and_restart_keys_only_outside_active_play():
         field = np.full(title.shape, value, dtype=np.uint8)
         nav.step(field, actions)
     assert nav.state == "playing"
+    field = field.copy()
+    field[42, ::4] = 235
+    assert nav.step(field, actions) is None
     for _ in range(4):
         assert nav.step(field, actions) is None
     assert nav.step(field, actions)[1]["key"] == "r"
@@ -71,3 +74,29 @@ def test_animated_menu_keeps_failed_button_attempts():
     second = nav.step(animated, actions)
     assert second[0] == "click"
     assert abs(second[1]["y"] - 520) < 20
+
+
+def test_quiet_gameplay_is_not_a_restart_dialog():
+    nav = MenuNavigator(Brief.parse({"controls": "Press Space to start. Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    assert nav.step(screen(), actions)[1]["key"] == "Space"
+    gameplay = np.full((84, 112, 3), 95, dtype=np.uint8)
+    nav.step(gameplay, actions)
+    nav.step(gameplay, actions)
+    for _ in range(10):
+        assert nav.step(gameplay, actions) is None
+        assert nav.state == "playing"
+
+
+def test_restarts_when_keyboard_title_returns():
+    nav = MenuNavigator(Brief.parse({"controls": "Press Space to start, and again after dying."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    title = screen()
+    gameplay = np.full(title.shape, 95, dtype=np.uint8)
+    assert nav.step(title, actions)[1]["key"] == "Space"
+    for _ in range(3):
+        nav.step(gameplay, actions)
+    assert nav.state == "playing"
+    for _ in range(5):
+        assert nav.step(title, actions) is None
+    assert nav.step(title, actions)[1]["key"] == "Space"

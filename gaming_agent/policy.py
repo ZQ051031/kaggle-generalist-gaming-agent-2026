@@ -182,7 +182,7 @@ class Policy:
         if reactive:
             return self._choose([(reactive, None)])
         keys = self.brief.keys or (() if self.brief.pointer else (*ARROWS, "Enter", "Space"))
-        choices = [(actions.key(key), ("key", key)) for key in keys]
+        choices = [(actions.key(key), ("key", key)) for key in keys if key not in self.navigator.restart]
         if self.brief.pointer or not self.brief.keys:
             tool = "move" if self.brief.pointer == "drag" else self.brief.pointer or "click"
             for x, y in ((.5, .5), (.25, .5), (.75, .5), (.5, .75), (.5, .25)):
