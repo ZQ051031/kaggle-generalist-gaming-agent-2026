@@ -186,7 +186,8 @@ def _claim_label_changed(before, after):
             trimmed = mask[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
             masks.append(np.asarray(Image.fromarray(trimmed).resize((192, 48), Image.Resampling.NEAREST)))
         before_mask, after_mask = masks
-    return np.count_nonzero(before_mask ^ after_mask) >= 3
+    changed = np.count_nonzero(before_mask ^ after_mask)
+    return changed > .015 * before_mask.size
 
 
 def _read_prompt(image, **options):

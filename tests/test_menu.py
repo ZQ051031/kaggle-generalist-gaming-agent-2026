@@ -169,6 +169,20 @@ def test_resized_claim_with_new_amount_gets_clicked(monkeypatch):
     assert nav.step(second, actions) is None
 
 
+def test_animated_decoration_does_not_reclick_claim(monkeypatch):
+    monkeypatch.setattr(menu, "classify_prompt", lambda image, **options: "claim")
+    monkeypatch.setattr(menu, "read_claim_label", lambda image: None)
+    nav = MenuNavigator(Brief.parse({}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    assert nav.step(screen(), actions) is None
+    normal = screen(42, x=56, label="CLAIM")
+    animated = normal.copy()
+    animated[45, 39:42] = 245
+    assert nav.step(normal, actions)[0] == "click"
+    assert nav.step(animated, actions) is None
+    assert nav.step(normal, actions) is None
+
+
 def test_wrapped_claim_bonus_button_is_clicked():
     nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
     actions = Actions(tool_specs(1600, 1120), 1600, 1120)
