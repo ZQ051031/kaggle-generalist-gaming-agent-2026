@@ -346,6 +346,18 @@ def test_focus_highlight_does_not_count_as_gameplay_reaction():
     assert nav.step(focused, actions)[0] == "click"
 
 
+def test_focus_highlight_and_caption_change_still_get_menu_click():
+    nav, actions, panels = _two_panel_scene()
+    assert nav.step(panels, actions)[1]["key"] == "ArrowLeft"
+    focused = panels.copy()
+    focused[23:36, 36:77] = np.minimum(panels[23:36, 36:77].astype(int) + 40, 255)
+    caption = Image.fromarray(focused)
+    ImageDraw.Draw(caption).text((25, 61), "Select a level", fill="white")
+    for _ in range(2):
+        assert nav.step(np.asarray(caption), actions)[0] == "wait"
+    assert nav.step(np.asarray(caption), actions)[0] == "click"
+
+
 def test_gameplay_probe_records_retry_prompt_if_run_ends():
     nav, actions, panels = _two_panel_scene()
     nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start. Arrow keys to move. Press R to restart."}))

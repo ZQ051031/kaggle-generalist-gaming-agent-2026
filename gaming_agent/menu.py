@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .controls import ARROWS
 from .prompt_text import classify_prompt
 from .vision import thumbnail
 
@@ -94,15 +95,33 @@ def _button_region(image, button, margin=0):
     return image[_button_slices(image.shape, button, margin)]
 
 
-def _probe_reacted(before, after, candidates):
+def _caption_changed(changed):
+    rows, columns = np.nonzero(changed)
+    if not rows.size:
+        return False
+    height = rows[-1] - rows[0] + 1
+    columns = np.unique(columns)
+    width = columns[-1] - columns[0] + 1
+    return (height <= .18 * changed.shape[0] and width >= 3 * height
+            and np.count_nonzero(np.diff(columns) > 1) >= 3)
+
+
+def _probe_reacted(before, after, candidates, key):
     if before.shape != after.shape:
         return False
     changed = np.max(np.abs(before.astype(np.int16) - after), axis=2) > 22
-    panel_changed = False
+    panel_changed = highlight_changed = False
     for button in candidates:
         panel = changed[_button_slices(before.shape, button, margin=2)]
         panel_changed |= panel.any()
+        highlight_changed |= panel.size > 0 and panel.mean() >= .5
         panel[:] = False
+    if key in ARROWS and highlight_changed:
+        outside_highlight = changed.copy()
+        for button in candidates:
+            outside_highlight[_button_slices(before.shape, button, margin=4)] = False
+        if _caption_changed(outside_highlight):
+            return False
     if changed.mean() >= .007:
         return True
     if not panel_changed:
@@ -185,8 +204,8 @@ class MenuNavigator:
                         self.prompt = y, columns, image[y, columns][None]
                         self.quiet = 0
         if self.probe is not None:
-            turn, frame, candidates = self.probe
-            if _probe_reacted(frame, image, candidates):
+            turn, frame, candidates, key = self.probe
+            if _probe_reacted(frame, image, candidates, key):
                 self.probe = None
                 self.reactive_field = image
                 if not self.started:
@@ -281,7 +300,7 @@ class MenuNavigator:
             if delta is None or delta >= .007:
                 for key in self.gameplay_keys:
                     if probe := actions.key(key):
-                        self.probe = self.turn, image, candidates
+                        self.probe = self.turn, image, candidates, key
                         return probe
 
         if state != self.state or next_menu:
