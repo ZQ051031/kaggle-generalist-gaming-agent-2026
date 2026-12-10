@@ -106,6 +106,24 @@ def _button_region(image, button):
     return image[top:bottom, left:right]
 
 
+def _button_label_changed(before, after, button):
+    if before is None or before.shape != after.shape:
+        return False
+    masks = []
+    for image in (before, after):
+        region = _button_region(image, button).max(axis=2)
+        label = region[1:-1, 2:-2]
+        if not label.size:
+            return False
+        masks.append(label > np.median(label) + 14)
+    union = np.count_nonzero(masks[0] | masks[1])
+    return bool(union and np.count_nonzero(masks[0] ^ masks[1]) > .35 * union)
+
+
+def _button_choice(button):
+    return ("click", round(button.x / .04), round(button.y / .04))
+
+
 class MenuNavigator:
     def __init__(self, brief):
         self.start, self.restart, self.click, self.any_key = _input_hints(brief.text.lower())
@@ -120,6 +138,7 @@ class MenuNavigator:
         self.turn = 0
         self.tried = set()
         self.pending = None
+        self.clicked_frame = None
         self.worked = {}
 
     def step(self, image, actions, jpeg=None):
@@ -180,8 +199,12 @@ class MenuNavigator:
             state = "playing"
 
         changed = _difference(self.anchor, image)
+        next_menu = False
         if self.pending:
             _, choice, source = self.pending
+            if modal and state == source and choice[0] == "click":
+                next_menu = any(_button_choice(b) == choice and _button_label_changed(self.clicked_frame, image, b)
+                                for b in candidates)
             if state == "menu" and not modal and source == "menu" and changed is not None and changed > .007:
                 state = "playing"
                 if (self.start or self.any_key) and changed > .08:
@@ -190,7 +213,7 @@ class MenuNavigator:
                 self.worked[source] = choice
             self.pending = None
 
-        if state != self.state:
+        if state != self.state or next_menu:
             self.tried.clear()
             self.anchor = image
         elif self.turn % 60 == 0:
@@ -212,7 +235,7 @@ class MenuNavigator:
         for key in keys:
             add_key(key)
         for b in candidates:
-            choices.append((("click", round(b.x / .04), round(b.y / .04)),
+            choices.append((_button_choice(b),
                             actions.pointer("click", int(b.x * actions.width), int(b.y * actions.height))))
         if self.any_key and state == "menu":
             for key in self.keys:
@@ -231,5 +254,6 @@ class MenuNavigator:
             if action and token not in self.tried:
                 self.tried.add(token)
                 self.pending = self.turn, token, state
+                self.clicked_frame = image if token[0] == "click" else None
                 return action
         return None

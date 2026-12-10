@@ -7,12 +7,12 @@ from gaming_agent.policy import Brief
 from gaming_agent.protocol import Actions
 
 
-def screen(*ys, x=78):
+def screen(*ys, x=78, label="PLAY"):
     image = Image.new("RGB", (112, 84), "#17171b")
     draw = ImageDraw.Draw(image)
     for y in ys:
         draw.rectangle((x - 20, y - 6, x + 20, y + 6), "#36363a", "#909094")
-        draw.text((x - 13, y - 5), "PLAY", fill="white")
+        draw.text((x - 13, y - 5), label, fill="white")
     return np.asarray(image)
 
 
@@ -69,6 +69,18 @@ def test_restarts_when_new_retry_text_appears_over_a_dimmed_field():
     for _ in range(5):
         assert nav.step(end, actions) is None
     assert nav.step(end, actions)[1]["key"] == "r"
+
+
+def test_successive_menus_can_share_the_same_button_position():
+    nav = MenuNavigator(Brief.parse({"controls": "Click Play to start."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    first_menu = screen(42, label="PLAY")
+    next_menu = screen(42, label="GO")
+    first = nav.step(first_menu, actions)
+    assert first[0] == "click"
+    assert nav.step(next_menu, actions)[0] == "wait"
+    assert nav.step(next_menu, actions)[0] == "wait"
+    assert nav.step(next_menu, actions) == first
 
 
 def test_animated_menu_keeps_failed_button_attempts():
