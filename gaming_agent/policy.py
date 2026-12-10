@@ -46,7 +46,14 @@ class Brief:
         target = re.search(r"\b" + color + r"\s+" + objective + r"\b", description.lower())
         axis = ("x" if re.search(r"\bhorizontal|left\s*(?:and|/|or)\s*right", lower)
                 else "y" if re.search(r"\bvertical|up\s*(?:and|/|or)\s*down", lower) else None)
-        return cls(text, pointer, parse_controls(controls),
+        inputs = parse_controls(controls)
+        hints = parse_controls(description)
+        fallback = tuple((key, role) for key, role in hints.bindings
+                         if role in ("start", "restart") and not inputs.keys_for(role)
+                         and not (role == "start" and inputs.any_key))
+        inputs = Controls(inputs.bindings + fallback, inputs.direction, inputs.click,
+                          inputs.any_key or (hints.any_key and not inputs.keys_for("start")))
+        return cls(text, pointer, inputs,
                    player[1] if player else None, target[1] if target else None,
                    bool(re.search(r"\b(dodge|avoid|evade)\b", description.lower())), axis,
                    bool(re.search(r"\b(walls?|maze)\b", description.lower())))

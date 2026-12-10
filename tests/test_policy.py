@@ -76,6 +76,13 @@ def test_bare_wasd_uses_directional_gameplay_keys():
         assert policy.brief.direction == ("a", "d", "w", "s")
 
 
+def test_description_start_hint_does_not_supply_gameplay_bindings():
+    obs = observation(description="Press Q to start. Press Z to fire.", controls="Arrow keys to move.")
+    policy = Policy()
+    assert policy.step(obs, tool_specs())[1]["key"] == "q"
+    assert "z" not in policy.brief.controls.keys_for("gameplay")
+
+
 def test_bare_restart_clause_is_not_a_gameplay_binding():
     obs = observation(controls="Press X to fire; Space to restart")
     policy = Policy()
