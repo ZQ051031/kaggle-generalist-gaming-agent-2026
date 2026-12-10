@@ -59,6 +59,21 @@ def test_gameplay_can_use_key_that_also_restarts():
     assert policy.step(obs, tool_specs()) == ("press_key", {"key": "Space", "duration_ms": 200})
 
 
+def test_control_prose_does_not_bind_space():
+    obs = observation(controls="Leave space for new blocks. Press R to rotate.")
+    assert Policy().step(obs, tool_specs()) == ("press_key", {"key": "r", "duration_ms": 200})
+
+
+def test_control_prose_does_not_make_restart_space_a_gameplay_key():
+    obs = observation(controls="Leave space for new blocks. Press Space to restart.")
+    assert Policy().step(obs, tool_specs()) == ("skip", {})
+
+
+def test_restart_key_with_extra_whitespace_stays_out_of_gameplay():
+    obs = observation(controls="Press Space  to  restart.")
+    assert Policy().step(obs, tool_specs()) == ("skip", {})
+
+
 def test_feedback_and_elapsed_rollback():
     policy = Policy()
     specs = tool_specs()

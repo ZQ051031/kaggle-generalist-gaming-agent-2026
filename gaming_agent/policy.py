@@ -11,6 +11,17 @@ from .vision import COLORS, analyze, hud_signature, route, thumbnail
 
 ARROWS = ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown")
 WASD = ("a", "d", "w", "s")
+MENU_PURPOSES = {"start", "begin", "restart", "retry", "resume", "unpause"}
+
+
+def _key_binding(token):
+    key = r"space(?:bar)?" if token == "Space" else re.escape(token.lower())
+    return rf"\b(?:press|hold|use|tap|hit)\s+[`'\"\[]?{key}\b[`'\"\]]*(?:\s+key\b)?"
+
+
+def _has_gameplay_binding(text, key):
+    pattern = _key_binding(key) + r"\s+(?:to|for)\s+(\w+)"
+    return any(purpose not in MENU_PURPOSES for purpose in re.findall(pattern, text))
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,8 +50,10 @@ class Brief:
         direction = (WASD if re.search(r"\bwasd\b|\bw\s*[/,]\s*a\s*[/,]\s*s\s*[/,]\s*d\b", input_text)
                      else ARROWS if re.search(r"\barrow|\bleft\b.*\bright\b|←|→", input_text) else ())
         keys = list(direction)
-        for token in ("Space", "Enter", "Escape", "Shift", "Control", "Tab"):
-            if re.search(r"\b" + token.lower() + (r"(?:bar)?\b" if token == "Space" else r"\b"), input_text):
+        if re.search(_key_binding("Space") + r"|\b(?:spacebar|space\s+key)\b", input_text):
+            keys.append("Space")
+        for token in ("Enter", "Escape", "Shift", "Control", "Tab"):
+            if re.search(r"\b" + token.lower() + r"\b", input_text):
                 keys.append(token)
         keys.extend(re.findall(r"\b(?:press|hold|key)\s+[`'\"\[]?([a-z0-9])\b", input_text))
         color = "(" + "|".join(COLORS) + ")"
@@ -184,9 +197,7 @@ class Policy:
         keys = self.brief.keys or (() if self.brief.pointer else (*ARROWS, "Enter", "Space"))
         choices = [(actions.key(key), ("key", key)) for key in keys
                    if key not in self.navigator.restart or key in self.brief.direction
-                   or re.search(rf"\b{re.escape(key.lower())}(?:bar)?\b['`\"]?\s+(?:key\s+)?"
-                                r"(?:to|for)\s+(?!start\b|begin\b|restart\b|retry\b|resume\b|unpause\b)",
-                                self.brief.text.lower())]
+                   or _has_gameplay_binding(self.brief.text.lower(), key)]
         if self.brief.pointer or not self.brief.keys:
             tool = "move" if self.brief.pointer == "drag" else self.brief.pointer or "click"
             for x, y in ((.5, .5), (.25, .5), (.75, .5), (.5, .75), (.5, .25)):
