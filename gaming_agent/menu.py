@@ -81,11 +81,25 @@ def _new_text_row(previous, image):
     return None
 
 
+def _button_slices(shape, button, margin=0):
+    h, w = shape[:2]
+    x, y = button.x * w, button.y * h
+    dx, dy = button.width * w / 2 + margin, button.height * h / 2 + margin
+    return (slice(max(0, round(y - dy)), round(y + dy)),
+            slice(max(0, round(x - dx)), round(x + dx)))
+
+
 def _button_region(image, button):
-    h, w = image.shape[:2]
-    left, right = (round((button.x + side * button.width / 2) * w) for side in (-1, 1))
-    top, bottom = (round((button.y + side * button.height / 2) * h) for side in (-1, 1))
-    return image[top:bottom, left:right]
+    return image[_button_slices(image.shape, button)]
+
+
+def _probe_reacted(before, after, candidates):
+    if before.shape != after.shape:
+        return False
+    changed = np.max(np.abs(before.astype(np.int16) - after), axis=2) > 22
+    for button in candidates:
+        changed[_button_slices(before.shape, button, margin=2)] = False
+    return changed.mean() >= .007
 
 
 def _button_label_changed(before, after, button):
@@ -136,9 +150,8 @@ class MenuNavigator:
         self.previous = image
         self.quiet = self.quiet + 1 if motion is not None and motion < .007 else 0
         if self.probe is not None:
-            turn, frame = self.probe
-            reaction = _difference(frame, image)
-            if reaction is not None and reaction >= .007:
+            turn, frame, candidates = self.probe
+            if _probe_reacted(frame, image, candidates):
                 self.probe = None
                 self.reactive_field = image
                 if not self.started:
@@ -150,7 +163,7 @@ class MenuNavigator:
             if self.turn - turn < 3:
                 return actions.make("wait", duration_ms=150)
             self.probe = None
-            self.unresponsive = frame
+            self.unresponsive = image
         if self.started and self.restart:
             if self.prompt is not None:
                 y, columns, text = self.prompt
@@ -226,7 +239,7 @@ class MenuNavigator:
             if delta is None or delta >= .007:
                 for key in self.gameplay_keys:
                     if probe := actions.key(key):
-                        self.probe = self.turn, image
+                        self.probe = self.turn, image, candidates
                         return probe
 
         if state != self.state or next_menu:

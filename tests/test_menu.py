@@ -226,6 +226,16 @@ def test_unresponsive_textured_menu_gets_clicked_after_probe():
     assert nav.step(panels, actions)[0] == "click"
 
 
+def test_focus_highlight_does_not_count_as_gameplay_reaction():
+    nav, actions, panels = _two_panel_scene()
+    assert nav.step(panels, actions)[1]["key"] == "ArrowLeft"
+    focused = panels.copy()
+    focused[23:36, 36:77] = np.minimum(panels[23:36, 36:77].astype(int) + 40, 255)
+    for _ in range(2):
+        assert nav.step(focused, actions)[0] == "wait"
+    assert nav.step(focused, actions)[0] == "click"
+
+
 def test_probes_two_status_panels_visible_at_keyboard_entry():
     _, _, panels = _two_panel_scene()
     nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start. Arrow keys to move."}))
