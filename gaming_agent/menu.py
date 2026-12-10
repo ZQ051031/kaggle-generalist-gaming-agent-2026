@@ -11,6 +11,7 @@ class Button:
     x: float
     y: float
     width: float
+    height: float
     rank: float
 
 
@@ -49,7 +50,7 @@ def buttons(image):
                 continue
             x, y = (left + right) / (2 * w), (y0 + y1) / (2 * h)
             rank = 2 - 3 * abs(x - .5) - .65 * abs(y - .5) + min(.25, text) + side_strength
-            candidates.append(Button(x, y, (right - left) / w, rank))
+            candidates.append(Button(x, y, (right - left) / w, (y1 - y0) / h, rank))
     unique = []
     for button in sorted(candidates, key=lambda b: -b.rank):
         if not any(abs(button.x - b.x) < .04 and abs(button.y - b.y) < .045 for b in unique):
@@ -98,6 +99,13 @@ def _new_text_row(previous, image):
     return None
 
 
+def _button_region(image, button):
+    h, w = image.shape[:2]
+    left, right = (round((button.x + side * button.width / 2) * w) for side in (-1, 1))
+    top, bottom = (round((button.y + side * button.height / 2) * h) for side in (-1, 1))
+    return image[top:bottom, left:right]
+
+
 class MenuNavigator:
     def __init__(self, brief):
         self.start, self.restart, self.click, self.any_key = _input_hints(brief.text.lower())
@@ -106,6 +114,8 @@ class MenuNavigator:
         self.state = "loading"
         self.previous = self.anchor = None
         self.title = self.prompt = None
+        self.playfield = None
+        self.keyboard_entry = None
         self.quiet = 0
         self.turn = 0
         self.tried = set()
@@ -132,6 +142,11 @@ class MenuNavigator:
                     self.prompt = y, columns, image[y, columns][None]
                     self.quiet = 0
         if self.pending and self.turn - self.pending[0] < 3:
+            _, choice, source = self.pending
+            if not self.started and source == "menu" and choice[0] == "key":
+                delta = _difference(self.anchor, image)
+                if self.keyboard_entry is None and delta is not None and delta > .08:
+                    self.keyboard_entry = image
             return actions.make("wait", duration_ms=150)
 
         flat = np.bincount(image.max(axis=2).ravel(), minlength=256).max() > .27 * image.shape[0] * image.shape[1]
@@ -141,6 +156,13 @@ class MenuNavigator:
             candidates = buttons(image if detailed is None else detailed)
             if not flat:
                 candidates = [b for b in candidates if abs(b.x - .5) < .09 and b.width >= .24]
+            playfield = self.playfield
+            if not flat and not self.started and playfield is None:
+                playfield = self.keyboard_entry
+            if (playfield is not None and playfield.shape == image.shape
+                    and (self.start or self.any_key) and not self.click):
+                candidates = [b for b in candidates
+                              if _difference(_button_region(playfield, b), _button_region(image, b)) > .08]
         modal = bool(candidates) and (flat or self.quiet >= 2) and (
             self.click or self.quiet >= 2 or len(candidates) >= 2)
         if image.max() < 18:
@@ -175,6 +197,8 @@ class MenuNavigator:
             self.tried.clear()
         self.state = state
         if state == "playing":
+            if not self.started:
+                self.playfield = image
             self.started = True
             return None
         if state == "loading":

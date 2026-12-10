@@ -128,6 +128,20 @@ def test_remembers_title_after_any_key_start():
     assert nav.step(title, actions)[1]["key"] == "r"
 
 
+def test_quiet_keyboard_game_ignores_existing_status_panel():
+    nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    title = screen()
+    field = np.broadcast_to(np.arange(70, 182, dtype=np.uint8)[None, :, None], title.shape).copy()
+    field[36:49, 36:77] = screen(42, x=56)[36:49, 36:77]
+    assert nav.step(title, actions)[1]["key"] == "Enter"
+    for _ in range(2):
+        nav.step(field, actions)
+    for _ in range(6):
+        assert nav.step(field, actions) is None
+        assert nav.state == "playing"
+
+
 def test_clicks_continue_over_textured_game_after_keyboard_start():
     nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)
