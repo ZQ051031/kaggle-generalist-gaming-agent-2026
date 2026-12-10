@@ -69,6 +69,29 @@ def test_brief_includes_space_after_arrow_key_clause():
     assert "Space" in brief.keys
 
 
+def test_bare_restart_clause_is_not_a_gameplay_binding():
+    obs = observation(controls="Press X to fire; Space to restart")
+    policy = Policy()
+    assert policy.step(obs, tool_specs())[1]["key"] == "x"
+    assert policy.step(obs, tool_specs())[1]["key"] == "x"
+    assert policy.navigator.restart == ("Space",)
+
+
+def test_menu_play_clause_is_not_a_gameplay_binding():
+    title = observation(controls="Enter to play. Press Enter to restart.")
+    field = observation(objects=[("#707070", (0, 0, 319, 239))])
+    policy = Policy()
+    assert policy.step(title, tool_specs())[1]["key"] == "Enter"
+    for _ in range(2):
+        assert policy.step(field, tool_specs())[0] == "wait"
+    assert policy.step(field, tool_specs()) == ("skip", {})
+
+
+def test_objective_prose_does_not_bind_restart_key_during_play():
+    obs = observation(description="Escape to safety", controls="Press Escape to restart.")
+    assert Policy().step(obs, tool_specs()) == ("skip", {})
+
+
 def test_control_prose_does_not_bind_space():
     obs = observation(controls="Leave space for new blocks. Press R to rotate.")
     assert Policy().step(obs, tool_specs()) == ("press_key", {"key": "r", "duration_ms": 200})

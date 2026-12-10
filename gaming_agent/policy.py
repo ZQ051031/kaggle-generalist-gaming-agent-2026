@@ -3,44 +3,31 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .controls import ARROWS, Controls, parse_controls
 from .menu import MenuNavigator
 from .model import LocalModel
 from .protocol import Actions, SKIP, field
 from .vision import COLORS, analyze, hud_signature, route, thumbnail
 
 
-ARROWS = ("ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown")
-WASD = ("a", "d", "w", "s")
-MENU_PURPOSES = {"start", "begin", "restart", "retry", "resume", "unpause"}
-
-
-def _key_name(token):
-    key = r"space(?:bar)?" if token == "Space" else re.escape(token.lower())
-    return rf"[`'\"\[]?{key}\b[`'\"\]]*(?:\s+key\b)?"
-
-
-def _key_binding(token):
-    name = _key_name(token)
-    return (rf"\b(?:press|hold|use|tap|hit)\s+{name}(?:\s+(?:to|for)\s+(\w+))?"
-            rf"|(?:^|[.;!?\n])\s*{name}\s+to\s+(\w+)")
-
-
-def _has_gameplay_binding(text, key):
-    return any((explicit or bare) not in MENU_PURPOSES
-               for explicit, bare in re.findall(_key_binding(key), text) if explicit or bare)
-
-
 @dataclass(frozen=True, slots=True)
 class Brief:
     text: str
     pointer: str | None
-    direction: tuple
-    keys: tuple
+    controls: Controls
     player: str | None
     target: str | None
     dodge: bool
     axis: str | None
     walls: bool
+
+    @property
+    def direction(self):
+        return self.controls.direction
+
+    @property
+    def keys(self):
+        return self.controls.keys_for()
 
     @classmethod
     def parse(cls, info):
@@ -49,19 +36,9 @@ class Brief:
         controls = str(field(inner, "controls", field(info, "controls", "")))
         text = f"{description}\n{controls}"
         lower = text.lower()
-        input_text = controls.lower()
         pointer = ("drag" if re.search(r"\bdrag\b", lower)
                    else "click" if re.search(r"\b(click|tap|shoot with (the )?mouse)\b", lower)
                    else "move" if re.search(r"\b(mouse|cursor|pointer|hover)\b", lower) else None)
-        direction = (WASD if re.search(r"\bwasd\b|\bw\s*[/,]\s*a\s*[/,]\s*s\s*[/,]\s*d\b", input_text)
-                     else ARROWS if re.search(r"\barrow|\bleft\b.*\bright\b|←|→", input_text) else ())
-        keys = list(direction)
-        if re.search(_key_binding("Space") + r"|\b(?:spacebar|space\s+key)\b", input_text):
-            keys.append("Space")
-        for token in ("Enter", "Escape", "Shift", "Control", "Tab"):
-            if re.search(r"\b" + token.lower() + r"\b", input_text):
-                keys.append(token)
-        keys.extend(re.findall(r"\b(?:press|hold|key)\s+[`'\"\[]?([a-z0-9])\b", input_text))
         color = "(" + "|".join(COLORS) + ")"
         actor = r"(?:player|ship|paddle|avatar|car|character|square|cursor|basket|hero)"
         objective = r"(?:target|coin|gem|orb|food|ball|block|item|enemy|hazard|obstacle|dot|star)s?"
@@ -69,7 +46,7 @@ class Brief:
         target = re.search(r"\b" + color + r"\s+" + objective + r"\b", description.lower())
         axis = ("x" if re.search(r"\bhorizontal|left\s*(?:and|/|or)\s*right", lower)
                 else "y" if re.search(r"\bvertical|up\s*(?:and|/|or)\s*down", lower) else None)
-        return cls(text, pointer, direction, tuple(dict.fromkeys(keys)),
+        return cls(text, pointer, parse_controls(controls),
                    player[1] if player else None, target[1] if target else None,
                    bool(re.search(r"\b(dodge|avoid|evade)\b", description.lower())), axis,
                    bool(re.search(r"\b(walls?|maze)\b", description.lower())))
@@ -200,11 +177,12 @@ class Policy:
                 return self._choose([(proposed, None)])
         if reactive:
             return self._choose([(reactive, None)])
-        keys = self.brief.keys or (() if self.brief.pointer else (*ARROWS, "Enter", "Space"))
-        choices = [(actions.key(key), ("key", key)) for key in keys
-                   if key not in self.navigator.restart or key in self.brief.direction
-                   or _has_gameplay_binding(self.brief.text.lower(), key)]
-        if self.brief.pointer or not self.brief.keys:
+        has_keys = bool(self.brief.controls.bindings)
+        keys = self.brief.controls.keys_for("gameplay")
+        if not has_keys and not self.brief.pointer:
+            keys = (*ARROWS, "Enter", "Space")
+        choices = [(actions.key(key), ("key", key)) for key in keys]
+        if self.brief.pointer or not has_keys:
             tool = "move" if self.brief.pointer == "drag" else self.brief.pointer or "click"
             for x, y in ((.5, .5), (.25, .5), (.75, .5), (.5, .75), (.5, .25)):
                 choices.append((actions.pointer(tool, int(width * x), int(height * y)), (tool, x, y)))

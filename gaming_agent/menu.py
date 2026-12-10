@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -63,23 +62,6 @@ def buttons(image):
     return unique[:8]
 
 
-def _input_hints(text):
-    keys = r"(space(?:bar)?|enter|esc(?:ape)?|return|[a-z0-9])"
-    purpose = r"(?:start|begin|play|restart|retry|resume|continue|again|unpause)"
-    # The same input can be introduced before "and again after dying".
-    pattern = rf"\bpress\s+[`'\" ]*{keys}\b[`'\"]*\s+(?:key\s+)?(?:to\s+)?{purpose}\b"
-    aliases = {"spacebar": "Space", "space": "Space", "enter": "Enter", "return": "Enter",
-               "escape": "Escape", "esc": "Escape"}
-    found = [(aliases.get(match[1], match[1]), match[0]) for match in re.finditer(pattern, text)]
-    start = tuple(key for key, phrase in found if not re.search(r"restart|retry|resume|unpause", phrase))
-    restart = tuple(key for key, phrase in found if re.search(r"restart|retry|resume|unpause", phrase))
-    if re.search(r"\bagain after|\bto (?:start|begin) (?:and|or) (?:restart|retry)", text):
-        restart += start
-    click = bool(re.search(r"\b(?:click|tap)\s+(?:the\s+)?(?:play|start|ok|continue|resume)|"
-                           r"\b(?:click|tap)\s+to\s+(?:play|start|begin)", text))
-    return start, restart, click, "press any key" in text
-
-
 def _difference(a, b):
     if a is None or a.shape != b.shape:
         return None
@@ -126,7 +108,9 @@ def _button_choice(button):
 
 class MenuNavigator:
     def __init__(self, brief):
-        self.start, self.restart, self.click, self.any_key = _input_hints(brief.text.lower())
+        self.start = brief.controls.keys_for("start")
+        self.restart = brief.controls.keys_for("restart")
+        self.click, self.any_key = brief.controls.click, brief.controls.any_key
         self.keys = brief.keys
         self.started = False
         self.state = "loading"
