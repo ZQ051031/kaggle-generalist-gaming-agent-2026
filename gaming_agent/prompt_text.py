@@ -6,11 +6,12 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
-RETRY = re.compile(r"\b(?:retry|try again|restart|game over|continue)\b")
+RETRY = re.compile(r"\b(?:retry|try again|restart|game over)\b")
+CONTINUE = re.compile(r"\bcontinue\b")
 REWARD = re.compile(r"\b(?:bonus|reward|combo|level up)\b|^\+\d+$")
 GLYPH_SIZE = (8, 12)
 WORDS = ("retry", "restart", "continue", "try", "again", "game", "over",
-         "bonus", "reward", "combo", "level", "up")
+         "bonus", "reward", "combo", "level", "up", "—")
 
 
 def _spans(occupied):
@@ -92,7 +93,7 @@ def _lines(mask):
                 groups.append([])
             groups[-1].append((start, end))
         text = []
-        for group in groups:
+        for group in _split_dashes(row, groups):
             word = _word(row[:, group[0][0]:group[-1][1]])
             if word is None:
                 chars = []
@@ -105,12 +106,22 @@ def _lines(mask):
         yield " ".join(text)
 
 
+def _split_dashes(row, groups):
+    for group in groups:
+        start = 0
+        for index, (left, right) in enumerate(group):
+            if index and index < len(group) - 1 and _word(row[:, left:right]) == "—":
+                yield group[start:index]
+                start = index + 1
+        yield group[start:]
+
+
 def classify_prompt(image):
     if min(image.shape[:2]) < 4:
         return None
     light = image.max(axis=2).astype(np.int16)
     contrast = light - int(np.median(light))
-    reward = False
+    reward = continuation = False
     for threshold in (38, 95, -38):
         mask = contrast * (1 if threshold > 0 else -1) > abs(threshold)
         if not .005 <= mask.mean() <= .45:
@@ -119,4 +130,5 @@ def classify_prompt(image):
             if RETRY.search(text):
                 return "retry"
             reward |= REWARD.search(text) is not None
-    return "reward" if reward else None
+            continuation |= CONTINUE.search(text) is not None
+    return "reward" if reward else "retry" if continuation else None
