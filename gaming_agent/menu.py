@@ -162,7 +162,7 @@ class MenuNavigator:
             _, choice, source = self.pending
             if state == "menu" and not modal and source == "menu" and changed is not None and changed > .007:
                 state = "playing"
-                if self.start and changed > .08:
+                if (self.start or self.any_key) and changed > .08:
                     self.title = self.anchor
             if state == "playing" and changed is not None and changed > .012:
                 self.worked[source] = choice

@@ -114,6 +114,20 @@ def test_restarts_when_keyboard_title_returns():
     assert nav.step(title, actions)[1]["key"] == "Space"
 
 
+def test_remembers_title_after_any_key_start():
+    nav = MenuNavigator(Brief.parse({"controls": "Press any key to start. Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    title = screen()
+    field = np.full(title.shape, 95, dtype=np.uint8)
+    assert nav.step(title, actions)[0] == "press_key"
+    for _ in range(3):
+        nav.step(field, actions)
+    assert nav.state == "playing"
+    for _ in range(5):
+        assert nav.step(title, actions) is None
+    assert nav.step(title, actions)[1]["key"] == "r"
+
+
 def test_clicks_continue_over_textured_game_after_keyboard_start():
     nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)
