@@ -1,0 +1,179 @@
+import re
+from dataclasses import dataclass
+
+import numpy as np
+
+from .vision import thumbnail
+
+
+@dataclass(frozen=True, slots=True)
+class Button:
+    x: float
+    y: float
+    width: float
+    rank: float
+
+
+def buttons(image):
+    h, w = image.shape[:2]
+    light = image.astype(np.int16).max(axis=2)
+    edges = np.diff(light, axis=0)
+    sides = np.pad(np.abs(np.diff(light, axis=1)), ((0, 0), (1, 0)))
+    lines = []
+    for mask in (edges >= 10, edges <= -10):
+        padded = np.pad(mask, ((0, 0), (1, 1)))
+        ys, xs = np.nonzero(padded[:, 1:] != padded[:, :-1])
+        for y, x0, x1 in zip(ys[::2] + 1, xs[::2], xs[1::2]):
+            if (.22 * h <= y <= .88 * h and .09 * w <= x1 - x0 <= .58 * w
+                    and abs((x0 + x1) / w - 1) <= .56):
+                lines.append((y, x0, x1))
+    lines.sort()
+    candidates = []
+    for i, (y0, x0, x1) in enumerate(lines):
+        for y1, a, b in lines[i + 1:]:
+            if y1 - y0 > .18 * h:
+                break
+            if y1 - y0 < max(3, .035 * h) or max(abs(a - x0), abs(b - x1)) > .03 * w:
+                continue
+            left, right = max(a, x0), min(b, x1)
+            vertical = sides[y0:y1, :]
+            side_strength = min((vertical[:, max(0, x - 2):x + 3].max(axis=1) >= 10).mean()
+                                for x in (left, right))
+            if side_strength < .60:
+                continue
+            inner = light[y0 + 1:y1 - 1, left + 2:right - 2]
+            if inner.size < 5:
+                continue
+            text = (inner > np.median(inner) + 14).mean()
+            if not .018 <= text <= .65:
+                continue
+            x, y = (left + right) / (2 * w), (y0 + y1) / (2 * h)
+            rank = 2 - 3 * abs(x - .5) - .65 * abs(y - .5) + min(.25, text) + side_strength
+            candidates.append(Button(x, y, (right - left) / w, rank))
+    unique = []
+    for button in sorted(candidates, key=lambda b: -b.rank):
+        if not any(abs(button.x - b.x) < .04 and abs(button.y - b.y) < .045 for b in unique):
+            unique.append(button)
+    if len(unique) >= 2:
+        first = min(unique, key=lambda b: b.y)
+        stack = [b for b in unique if abs(b.x - first.x) < .05 and abs(b.width - first.width) < .07]
+        if len(stack) >= 2:
+            unique.sort(key=lambda b: (b not in stack, b.y if b in stack else -b.rank))
+    return unique[:8]
+
+
+def _input_hints(text):
+    keys = r"(space(?:bar)?|enter|esc(?:ape)?|return|[a-z0-9])"
+    purpose = r"(?:start|begin|play|restart|retry|resume|continue|again|unpause)"
+    # The same input can be introduced before "and again after dying".
+    pattern = rf"\bpress\s+[`'\" ]*{keys}\b[`'\"]*\s+(?:key\s+)?(?:to\s+)?{purpose}\b"
+    aliases = {"spacebar": "Space", "space": "Space", "enter": "Enter", "return": "Enter",
+               "escape": "Escape", "esc": "Escape"}
+    found = [(aliases.get(match[1], match[1]), match[0]) for match in re.finditer(pattern, text)]
+    start = tuple(key for key, phrase in found if not re.search(r"restart|retry|resume|unpause", phrase))
+    restart = tuple(key for key, phrase in found if re.search(r"restart|retry|resume|unpause", phrase))
+    if re.search(r"\bagain after|\bto (?:start|begin) (?:and|or) (?:restart|retry)", text):
+        restart += start
+    click = bool(re.search(r"\b(?:click|tap)\s+(?:the\s+)?(?:play|start|ok|continue|resume)|"
+                           r"\b(?:click|tap)\s+to\s+(?:play|start|begin)", text))
+    return start, restart, click, "press any key" in text
+
+
+def _difference(a, b):
+    if a is None or a.shape != b.shape:
+        return None
+    return float((np.max(np.abs(a.astype(np.int16) - b), axis=2) > 22).mean())
+
+
+class MenuNavigator:
+    def __init__(self, brief):
+        self.start, self.restart, self.click, self.any_key = _input_hints(brief.text.lower())
+        self.keys = brief.keys
+        self.started = False
+        self.state = "loading"
+        self.previous = self.anchor = None
+        self.quiet = 0
+        self.turn = 0
+        self.tried = set()
+        self.pending = None
+        self.worked = {}
+
+    def step(self, image, actions, jpeg=None):
+        self.turn += 1
+        motion = _difference(self.previous, image)
+        self.previous = image
+        self.quiet = self.quiet + 1 if motion is not None and motion < .007 else 0
+        if self.pending and self.turn - self.pending[0] < 3:
+            return actions.make("wait", duration_ms=150)
+
+        flat = np.bincount(image.max(axis=2).ravel(), minlength=256).max() > .27 * image.shape[0] * image.shape[1]
+        candidates = []
+        if flat or (self.quiet >= 2 and not (self.start or self.any_key)):
+            detailed = thumbnail(jpeg, 224) if flat and self.click and jpeg is not None else None
+            candidates = buttons(image if detailed is None else detailed)
+            if not flat:
+                candidates = [b for b in candidates if abs(b.x - .5) < .09 and b.width >= .24]
+        modal = bool(candidates) and (flat or self.quiet >= 2) and (
+            self.click or self.quiet >= 2 or len(candidates) >= 2)
+        if image.max() < 18:
+            state = "loading"
+        elif modal:
+            state = ("paused" if self.started and len(candidates) >= 3 else
+                     "dialog" if self.started else "menu")
+        elif not self.started and (self.start or self.any_key):
+            state = "menu"
+        elif self.started and self.restart and self.quiet >= 5:
+            state = "dialog"
+        else:
+            state = "playing"
+
+        changed = _difference(self.anchor, image)
+        if self.pending:
+            _, choice, source = self.pending
+            if state == "menu" and not modal and source == "menu" and changed is not None and changed > .007:
+                state = "playing"
+            if state == "playing" and changed is not None and changed > .012:
+                self.worked[source] = choice
+            self.pending = None
+
+        if state != self.state or (modal and changed is not None and changed > .16):
+            self.tried.clear()
+            self.anchor = image
+        elif self.turn % 60 == 0:
+            self.tried.clear()
+        self.state = state
+        if state == "playing":
+            self.started = True
+            return None
+        if state == "loading":
+            return actions.make("wait", duration_ms=150)
+
+        choices = []
+        def add_key(key):
+            choices.append((("key", key), actions.key(key)))
+
+        keys = self.start if state == "menu" else self.restart
+        for key in keys:
+            add_key(key)
+        for b in candidates:
+            choices.append((("click", round(b.x / .04), round(b.y / .04)),
+                            actions.pointer("click", int(b.x * actions.width), int(b.y * actions.height))))
+        if self.any_key and state == "menu":
+            for key in self.keys:
+                add_key(key)
+        for key in (("Escape", "Enter", "Space") if state == "paused" else ("Enter", "Space", "Escape")):
+            add_key(key)
+        for key in self.keys:
+            add_key(key)
+        known = self.worked.get(state)
+        if known is None:
+            start = self.worked.get("menu")
+            if start and (start[0] == "click" or not keys or start[1] in keys):
+                known = start
+        choices.sort(key=lambda choice: choice[0] != known)
+        for token, action in choices:
+            if action and token not in self.tried:
+                self.tried.add(token)
+                self.pending = self.turn, token, state
+                return action
+        return None

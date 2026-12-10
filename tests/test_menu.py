@@ -1,0 +1,56 @@
+import numpy as np
+from PIL import Image, ImageDraw
+
+from gaming_agent.menu import MenuNavigator
+from gaming_agent.mock_protocol import tool_specs
+from gaming_agent.policy import Brief
+from gaming_agent.protocol import Actions
+
+
+def screen(*ys, x=78):
+    image = Image.new("RGB", (112, 84), "#17171b")
+    draw = ImageDraw.Draw(image)
+    for y in ys:
+        draw.rectangle((x - 20, y - 6, x + 20, y + 6), "#36363a", "#909094")
+        draw.text((x - 13, y - 5), "PLAY", fill="white")
+    return np.asarray(image)
+
+
+def test_explores_visual_buttons_and_reuses_successful_start():
+    nav = MenuNavigator(Brief.parse({"controls": "Click Play to start."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    menu = screen(33, 52)
+    gameplay = np.full((84, 112, 3), 95, dtype=np.uint8)
+
+    first = nav.step(menu, actions)
+    assert first[0] == "click"
+    assert abs(first[1]["x"] - 780) < 20
+    assert abs(first[1]["y"] - 330) < 20
+    assert nav.step(menu, actions)[0] == "wait"
+    assert nav.step(menu, actions)[0] == "wait"
+    second = nav.step(menu, actions)
+    assert second[0] == "click"
+    assert abs(second[1]["y"] - 520) < 20
+    nav.step(gameplay, actions)
+    nav.step(gameplay, actions)
+    assert nav.step(gameplay, actions) is None
+    assert nav.state == "playing"
+    assert nav.step(menu, actions) == second
+
+
+def test_uses_brief_start_and_restart_keys_only_outside_active_play():
+    nav = MenuNavigator(Brief.parse({"controls": "Press Space to start. Press 'R' to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    blank = np.zeros((84, 112, 3), dtype=np.uint8)
+    title = screen()
+    assert nav.step(blank, actions)[0] == "wait"
+    assert nav.state == "loading"
+    assert nav.step(title, actions)[1]["key"] == "Space"
+    for value in (60, 90, 120, 150, 180):
+        field = np.full(title.shape, value, dtype=np.uint8)
+        nav.step(field, actions)
+    assert nav.state == "playing"
+    for _ in range(4):
+        assert nav.step(field, actions) is None
+    assert nav.step(field, actions)[1]["key"] == "r"
+    assert nav.state == "dialog"

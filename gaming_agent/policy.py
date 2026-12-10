@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .menu import MenuNavigator
 from .model import LocalModel
 from .protocol import Actions, SKIP, field
 from .vision import COLORS, analyze, hud_signature, route, thumbnail
@@ -153,6 +154,7 @@ class Policy:
         info = field(obs, "info", {})
         if self.brief is None:
             self.brief = Brief.parse(info)
+            self.navigator = MenuNavigator(self.brief)
         self.turn += 1
         jpeg = field(obs, "image")
         image = thumbnail(jpeg)
@@ -164,6 +166,10 @@ class Policy:
             return SKIP
         actions = Actions(tools, width, height)
         self._reward(info, hud_signature(image), field(obs, "last_action"))
+        if navigation := self.navigator.step(image, actions, jpeg):
+            self.last_choice = self.last_target = None
+            self.previous = image
+            return navigation
         history = field(obs, "history", ())
         earlier = thumbnail(field(history[-1], "image", history[-1])) if isinstance(history, (list, tuple)) and history else None
         blobs = analyze(image, earlier if earlier is not None else self.previous, width, height)
