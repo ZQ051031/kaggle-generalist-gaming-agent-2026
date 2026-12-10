@@ -135,8 +135,9 @@ def classify_prompt(image, *, button=False):
         lines = _lines(mask)
         if button:
             label = "\n".join(lines)
-            reward |= BONUS_AMOUNT.search(label) is not None
-            claim |= BONUS_AMOUNT.search(label) is not None and CLAIM.search(label) is not None
+            amount = BONUS_AMOUNT.search(label) is not None
+            reward |= amount
+            claim |= amount and (CLAIM.search(label) is not None or CONTINUE.search(label) is not None)
             lines = (label.replace("\n", " "),)
         for text in lines:
             reward_line = REWARD.search(text) is not None or BONUS_AMOUNT.fullmatch(text) is not None

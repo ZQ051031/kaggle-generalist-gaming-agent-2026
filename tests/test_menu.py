@@ -162,8 +162,8 @@ def test_wrapped_claim_bonus_button_is_clicked():
     assert nav.state == "playing"
 
 
-def test_bonus_amount_above_continue_is_not_clicked_during_play():
-    nav = MenuNavigator(Brief.parse({}))
+def test_bonus_amount_above_continue_is_claimed_without_restarting():
+    nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
     actions = Actions(tool_specs(1600, 1120), 1600, 1120)
     field = Image.new("RGB", (160, 112), "#555555")
     assert nav.step(np.asarray(field), actions) is None
@@ -171,9 +171,9 @@ def test_bonus_amount_above_continue_is_not_clicked_during_play():
     draw.rectangle((50, 46, 111, 65), "#36363a", "#909094")
     draw.text((62, 46), "+25", fill="white")
     draw.text((62, 55), "Continue", fill="white")
-    for _ in range(9):
-        assert nav.step(np.asarray(field), actions) is None
-        assert nav.state == "playing"
+    results = [nav.step(np.asarray(field), actions) for _ in range(9)]
+    assert [action[0] for action in results if action] == ["click"]
+    assert nav.state == "playing"
 
 
 def test_retry_text_still_triggers_restart():
