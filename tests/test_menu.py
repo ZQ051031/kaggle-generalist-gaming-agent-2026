@@ -54,3 +54,20 @@ def test_uses_brief_start_and_restart_keys_only_outside_active_play():
         assert nav.step(field, actions) is None
     assert nav.step(field, actions)[1]["key"] == "r"
     assert nav.state == "dialog"
+
+
+def test_animated_menu_keeps_failed_button_attempts():
+    nav = MenuNavigator(Brief.parse({"controls": "Click Play to start."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    menu = screen(33, 52)
+    animated = menu.copy()
+    animated[:, :40] = 90
+
+    first = nav.step(menu, actions)
+    assert first[0] == "click"
+    assert abs(first[1]["y"] - 330) < 20
+    nav.step(animated, actions)
+    nav.step(menu, actions)
+    second = nav.step(animated, actions)
+    assert second[0] == "click"
+    assert abs(second[1]["y"] - 520) < 20

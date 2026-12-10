@@ -136,7 +136,7 @@ class MenuNavigator:
                 self.worked[source] = choice
             self.pending = None
 
-        if state != self.state or (modal and changed is not None and changed > .16):
+        if state != self.state:
             self.tried.clear()
             self.anchor = image
         elif self.turn % 60 == 0:
