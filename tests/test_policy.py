@@ -105,6 +105,12 @@ def test_explores_after_description_only_keyboard_start():
     assert policy.step(field, tool_specs())[1]["key"] == "ArrowLeft"
 
 
+def test_restart_and_try_again_does_not_bind_a_gameplay_key():
+    brief = Brief.parse({"controls": "Press R to restart and try again"})
+    assert brief.controls.keys_for("restart") == ("r",)
+    assert not brief.controls.keys_for("gameplay")
+
+
 def test_bare_restart_clause_is_not_a_gameplay_binding():
     obs = observation(controls="Press X to fire; Space to restart")
     policy = Policy()

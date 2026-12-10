@@ -26,7 +26,7 @@ STANDALONE = re.compile(rf"\s*(?:{WASD_NAMES}|left\s*(?:and|/|or)\s*right\s+arro
                         r"spacebar|space\s+key)\s*")
 CLICK_START = re.compile(r"\b(?:click|tap)\s+(?:the\s+)?(?:play|start|ok|continue|resume)\b|"
                          r"\b(?:click|tap)\s+to\s+(?:play|start|begin)\b")
-NEXT_PURPOSE = re.compile(r"\s*,?\s*(?:and|or)\s+(?:to\s+)?(\w+)(?:\s+after\b)?")
+NEXT_PURPOSE = re.compile(r"\s*,?\s*(?:and|or)\s+(?:to\s+)?(try\s+again\b|\w+)(?:\s+after\b)?")
 
 
 def _purpose_role(purpose):
@@ -71,7 +71,7 @@ def parse_controls(text):
                 purpose = following[1]
                 if purpose in {"press", "hold", "use", "tap", "hit", "key"}:
                     break
-                roles.append("restart" if purpose == "again" else _purpose_role(purpose))
+                roles.append("restart" if purpose == "again" or purpose.startswith("try ") else _purpose_role(purpose))
                 trailer = trailer[following.end():]
             for name in KEY_NAMES.findall(explicit or bare):
                 if re.fullmatch(r"any\s+key", name):
