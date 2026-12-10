@@ -134,7 +134,7 @@ class MenuNavigator:
 
         flat = np.bincount(image.max(axis=2).ravel(), minlength=256).max() > .27 * image.shape[0] * image.shape[1]
         candidates = []
-        if flat or (self.quiet >= 2 and not (self.start or self.any_key)):
+        if flat or self.quiet >= 2:
             detailed = thumbnail(jpeg, 224) if flat and self.click and jpeg is not None else None
             candidates = buttons(image if detailed is None else detailed)
             if not flat:
@@ -198,7 +198,7 @@ class MenuNavigator:
         known = self.worked.get(state)
         if known is None:
             start = self.worked.get("menu")
-            if start and (start[0] == "click" or not keys or start[1] in keys):
+            if start and (start[0] == "click" or (not candidates and (not keys or start[1] in keys))):
                 known = start
         choices.sort(key=lambda choice: choice[0] != known)
         for token, action in choices:

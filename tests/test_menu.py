@@ -100,3 +100,23 @@ def test_restarts_when_keyboard_title_returns():
     for _ in range(5):
         assert nav.step(title, actions) is None
     assert nav.step(title, actions)[1]["key"] == "Space"
+
+
+def test_clicks_continue_over_textured_game_after_keyboard_start():
+    nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    title = screen()
+    field = np.broadcast_to(np.arange(70, 182, dtype=np.uint8)[None, :, None], title.shape)
+    assert nav.step(title, actions)[1]["key"] == "Enter"
+    for _ in range(3):
+        nav.step(field, actions)
+    assert nav.state == "playing"
+
+    dialog = field.copy()
+    dialog[36:49, 36:77] = screen(42, x=56)[36:49, 36:77]
+    for _ in range(2):
+        assert nav.step(dialog, actions) is None
+    tool, params = nav.step(dialog, actions)
+    assert tool == "click"
+    assert abs(params["x"] - 560) < 20
+    assert abs(params["y"] - 420) < 20
