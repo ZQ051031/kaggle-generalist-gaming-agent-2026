@@ -1,3 +1,5 @@
+from io import BytesIO
+
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -120,6 +122,30 @@ def test_new_claim_label_at_same_position_gets_clicked(monkeypatch):
     assert nav.step(first, actions) is None
     assert nav.step(second, actions) == click
     assert nav.step(second, actions) is None
+
+
+def test_small_claim_amount_change_gets_another_click(monkeypatch):
+    monkeypatch.setattr(menu, "classify_prompt", lambda image, **options: "claim")
+    nav = MenuNavigator(Brief.parse({}))
+    actions = Actions(tool_specs(1600, 1120), 1600, 1120)
+    field = Image.new("RGB", (160, 112), "#555555")
+    assert nav.step(np.asarray(field), actions) is None
+
+    def offer(amount):
+        image = field.copy()
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((45, 46, 116, 65), "#36363a", "#909094")
+        draw.text((50, 50), f"Claim {amount}", fill="white")
+        jpeg = BytesIO()
+        image.resize((640, 448), Image.Resampling.NEAREST).save(jpeg, format="JPEG")
+        return np.asarray(image), jpeg.getvalue()
+
+    first, second = offer(25), offer(26)
+    click = nav.step(first[0], actions, first[1])
+    assert click[0] == "click"
+    assert nav.step(first[0], actions, first[1]) is None
+    assert nav.step(first[0], actions, second[1]) == click
+    assert nav.step(second[0], actions, second[1]) is None
 
 
 def test_wrapped_claim_bonus_button_is_clicked():

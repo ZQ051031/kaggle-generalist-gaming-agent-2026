@@ -1,6 +1,8 @@
 from dataclasses import dataclass
+from io import BytesIO
 
 import numpy as np
+from PIL import Image
 
 from .controls import ARROWS
 from .prompt_text import classify_prompt
@@ -149,6 +151,27 @@ def _button_choice(button):
     return ("click", round(button.x / .04), round(button.y / .04))
 
 
+def _claim_label(image, button, jpeg):
+    region = _button_region(image, button)
+    if jpeg is not None:
+        try:
+            with Image.open(BytesIO(jpeg)) as frame:
+                if frame.width * frame.height <= 8_400_000:
+                    rows, cols = _button_slices((frame.height, frame.width), button)
+                    region = np.asarray(frame.crop((cols.start, rows.start, cols.stop, rows.stop)).convert("RGB"))
+        except (OSError, TypeError, ValueError, Image.DecompressionBombError):
+            pass
+    label = region[1:-1, 2:-2].max(axis=2)
+    if not label.size:
+        return None
+    return label > np.median(label) + 22
+
+
+def _claim_label_changed(before, after):
+    return (before is not None and after is not None and before.shape == after.shape
+            and np.count_nonzero(before ^ after) >= 3)
+
+
 def _read_prompt(image, **options):
     try:
         return classify_prompt(image, **options)
@@ -248,7 +271,7 @@ class MenuNavigator:
                 classified = [(b, _read_prompt(_button_region(button_image, b, margin=2)[3:-3], button=True))
                               for b in candidates]
                 claims = [b for b, role in classified if role == "claim"]
-                self.claimed = {token: frame for token, frame in self.claimed.items()
+                self.claimed = {token: label for token, label in self.claimed.items()
                                 if any(_button_choice(b) == token for b in claims)}
                 candidates = [b for b, role in classified if role not in ("reward", "claim")]
                 for button in claims:
@@ -258,10 +281,11 @@ class MenuNavigator:
                         if rows.start <= y < rows.stop and cols.start <= columns[0] and columns[-1] < cols.stop:
                             self.prompt = None
                     token = _button_choice(button)
-                    if token not in self.claimed or _button_label_changed(self.claimed[token], image, button):
+                    label = _claim_label(image, button, jpeg)
+                    if token not in self.claimed or _claim_label_changed(self.claimed[token], label):
                         click = actions.pointer("click", int(button.x * actions.width), int(button.y * actions.height))
                         if click:
-                            self.claimed[token] = image
+                            self.claimed[token] = label
                             return click
         modal = bool(candidates) and (flat or self.quiet >= 2) and (
             self.click or self.quiet >= 2 or len(candidates) >= 2)
