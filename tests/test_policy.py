@@ -83,6 +83,12 @@ def test_description_start_hint_does_not_supply_gameplay_bindings():
     assert "z" not in policy.brief.controls.keys_for("gameplay")
 
 
+def test_one_key_can_have_multiple_purposes_in_one_clause():
+    brief = Brief.parse({"controls": "Press Space to start or jump"})
+    assert brief.controls.keys_for("start") == ("Space",)
+    assert brief.controls.keys_for("gameplay") == ("Space",)
+
+
 def test_bare_restart_clause_is_not_a_gameplay_binding():
     obs = observation(controls="Press X to fire; Space to restart")
     policy = Policy()

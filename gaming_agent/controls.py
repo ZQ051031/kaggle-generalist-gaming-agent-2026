@@ -26,6 +26,11 @@ STANDALONE = re.compile(rf"\s*(?:{WASD_NAMES}|left\s*(?:and|/|or)\s*right\s+arro
                         r"spacebar|space\s+key)\s*")
 CLICK_START = re.compile(r"\b(?:click|tap)\s+(?:the\s+)?(?:play|start|ok|continue|resume)\b|"
                          r"\b(?:click|tap)\s+to\s+(?:play|start|begin)\b")
+NEXT_PURPOSE = re.compile(r"\s*,?\s*(?:and|or)\s+(?:to\s+)?(\w+)(?:\s+after\b)?")
+
+
+def _purpose_role(purpose):
+    return "restart" if purpose in RESTART else "start" if purpose in START else "gameplay"
 
 
 def _expand_key(name):
@@ -59,19 +64,22 @@ def parse_controls(text):
             trailer = clause[match.end():]
             restart = (purpose in RESTART or
                        purpose in START and re.match(r"\s+again\b", trailer))
-            role = "restart" if restart else "start" if purpose in START else "gameplay"
-            also_restart = role == "start" and re.match(
-                r"\s*,?\s*(?:and|or)\s+(?:again\s+after|restart\b|retry\b)", trailer)
+            role = "restart" if restart else _purpose_role(purpose)
+            roles = [role if purpose else None]
+            while purpose and (following := NEXT_PURPOSE.match(trailer)):
+                purpose = following[1]
+                if purpose in {"press", "hold", "use", "tap", "hit", "key"}:
+                    break
+                roles.append("restart" if purpose == "again" else _purpose_role(purpose))
+                trailer = trailer[following.end():]
             for name in KEY_NAMES.findall(explicit or bare):
                 if re.fullmatch(r"any\s+key", name):
-                    any_key = any_key or role != "restart"
+                    any_key = any_key or any(role != "restart" for role in roles)
                     continue
                 keys = _expand_key(name)
-                if role == "gameplay" and keys in (WASD, ARROWS):
+                if keys in (WASD, ARROWS) and ("gameplay" in roles or roles == [None]):
                     directions.append(keys)
-                bindings.extend((key, role if purpose or keys in (ARROWS, WASD) else None) for key in keys)
-                if also_restart:
-                    bindings.extend((key, "restart") for key in keys)
+                bindings.extend((key, role) for key in keys for role in roles)
         if STANDALONE.fullmatch(clause):
             for name in KEY_NAMES.findall(clause):
                 keys = _expand_key(name)
