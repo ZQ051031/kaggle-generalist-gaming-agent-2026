@@ -110,13 +110,13 @@ def classify_prompt(image):
         return None
     light = image.max(axis=2).astype(np.int16)
     contrast = light - int(np.median(light))
-    retry = False
+    reward = False
     for threshold in (38, 95, -38):
         mask = contrast * (1 if threshold > 0 else -1) > abs(threshold)
         if not .005 <= mask.mean() <= .45:
             continue
         for text in _lines(mask):
-            if REWARD.search(text):
-                return "reward"
-            retry |= RETRY.search(text) is not None
-    return "retry" if retry else None
+            if RETRY.search(text):
+                return "retry"
+            reward |= REWARD.search(text) is not None
+    return "reward" if reward else None
