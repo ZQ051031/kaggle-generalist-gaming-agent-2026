@@ -172,3 +172,18 @@ def test_clicks_continue_over_textured_game_after_keyboard_start():
     assert tool == "click"
     assert abs(params["x"] - 560) < 20
     assert abs(params["y"] - 420) < 20
+
+
+def test_keyboard_start_can_open_a_stable_textured_menu():
+    nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    title = screen()
+    menu = np.broadcast_to(np.arange(70, 182, dtype=np.uint8)[None, :, None], title.shape).copy()
+    menu[23:36, 36:77] = screen(29, x=56, label="GO")[23:36, 36:77]
+    menu[44:57, 36:77] = screen(50, x=56, label="BACK")[44:57, 36:77]
+    assert nav.step(title, actions)[1]["key"] == "Enter"
+    for _ in range(2):
+        assert nav.step(menu, actions)[0] == "wait"
+    tool, params = nav.step(menu, actions)
+    assert tool == "click"
+    assert abs(params["y"] - 290) < 20

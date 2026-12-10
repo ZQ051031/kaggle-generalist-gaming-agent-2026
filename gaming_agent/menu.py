@@ -176,7 +176,7 @@ class MenuNavigator:
             if not flat:
                 candidates = [b for b in candidates if abs(b.x - .5) < .09 and b.width >= .24]
             playfield = self.playfield
-            if not flat and not self.started and playfield is None:
+            if not flat and not self.started and playfield is None and len(candidates) == 1:
                 playfield = self.keyboard_entry
             if (playfield is not None and playfield.shape == image.shape
                     and (self.start or self.any_key) and not self.click):
