@@ -71,6 +71,37 @@ def test_restarts_when_new_retry_text_appears_over_a_dimmed_field():
     assert nav.step(end, actions)[1]["key"] == "r"
 
 
+def test_bonus_text_does_not_trigger_restart():
+    nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = Image.new("RGB", (112, 84), "#555555")
+    assert nav.step(np.asarray(field), actions) is None
+    ImageDraw.Draw(field).text((32, 35), "BONUS +50", fill="white")
+    for _ in range(8):
+        assert nav.step(np.asarray(field), actions) is None
+        assert nav.state == "playing"
+
+
+def test_bonus_button_shape_is_not_clicked_during_play():
+    nav = MenuNavigator(Brief.parse({}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = np.full((84, 112, 3), 95, dtype=np.uint8)
+    assert nav.step(field, actions) is None
+    for _ in range(8):
+        assert nav.step(screen(42, x=56, label="BONUS"), actions) is None
+
+
+def test_retry_text_still_triggers_restart():
+    nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = Image.new("RGB", (112, 84), "#555555")
+    assert nav.step(np.asarray(field), actions) is None
+    ImageDraw.Draw(field).text((22, 35), "PRESS R TO RETRY", fill="white")
+    for _ in range(5):
+        assert nav.step(np.asarray(field), actions) is None
+    assert nav.step(np.asarray(field), actions)[1]["key"] == "r"
+
+
 def test_successive_menus_can_share_the_same_button_position():
     nav = MenuNavigator(Brief.parse({"controls": "Click Play to start."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)

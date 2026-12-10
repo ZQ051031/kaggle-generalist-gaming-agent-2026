@@ -6,7 +6,7 @@ from textwrap import dedent
 
 ROOT = Path(__file__).resolve().parent
 SOURCES = ("agent.py", "gaming_agent/__init__.py", "gaming_agent/controls.py", "gaming_agent/menu.py", "gaming_agent/model.py",
-           "gaming_agent/policy.py", "gaming_agent/protocol.py", "gaming_agent/vision.py")
+           "gaming_agent/policy.py", "gaming_agent/prompt_text.py", "gaming_agent/protocol.py", "gaming_agent/vision.py")
 
 CONFIG = """
 import os

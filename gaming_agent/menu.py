@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .prompt_text import classify_prompt
 from .vision import thumbnail
 
 
@@ -89,8 +90,8 @@ def _button_slices(shape, button, margin=0):
             slice(max(0, round(x - dx)), round(x + dx)))
 
 
-def _button_region(image, button):
-    return image[_button_slices(image.shape, button)]
+def _button_region(image, button, margin=0):
+    return image[_button_slices(image.shape, button, margin)]
 
 
 def _probe_reacted(before, after, candidates):
@@ -160,8 +161,12 @@ class MenuNavigator:
                 row = _new_text_row(previous, image)
                 if row is not None:
                     y, columns = row
-                    self.prompt = y, columns, image[y, columns][None]
-                    self.quiet = 0
+                    height = max(8, image.shape[0] // 9)
+                    label = image[max(0, y - height):y + height + 1,
+                                  max(0, columns[0] - height):columns[-1] + height + 1]
+                    if classify_prompt(label) != "reward":
+                        self.prompt = y, columns, image[y, columns][None]
+                        self.quiet = 0
         if self.probe is not None:
             turn, frame, candidates = self.probe
             if _probe_reacted(frame, image, candidates):
@@ -189,7 +194,8 @@ class MenuNavigator:
         candidates = []
         if flat or self.quiet >= 2:
             detailed = thumbnail(jpeg, 224) if flat and self.click and jpeg is not None else None
-            candidates = buttons(image if detailed is None else detailed)
+            button_image = image if detailed is None else detailed
+            candidates = buttons(button_image)
             if not flat:
                 candidates = [b for b in candidates if abs(b.x - .5) < .09 and b.width >= .24]
             playfield = self.playfield
@@ -202,6 +208,9 @@ class MenuNavigator:
             if self.reactive_field is not None and self.reactive_field.shape == image.shape:
                 candidates = [b for b in candidates if
                               _difference(_button_region(self.reactive_field, b), _button_region(image, b)) > .08]
+            if self.started:
+                candidates = [b for b in candidates
+                              if classify_prompt(_button_region(button_image, b, margin=2)[3:-3]) != "reward"]
         modal = bool(candidates) and (flat or self.quiet >= 2) and (
             self.click or self.quiet >= 2 or len(candidates) >= 2)
         if image.max() < 18:

@@ -1,0 +1,117 @@
+import re
+from functools import lru_cache
+from string import ascii_letters, digits
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+
+RETRY = re.compile(r"\b(?:retry|try again|restart|game over|continue)\b")
+REWARD = re.compile(r"\b(?:bonus|reward|combo|level up)\b|^\+\d+$")
+GLYPH_SIZE = (8, 12)
+WORDS = ("retry", "restart", "continue", "try", "again", "game", "over",
+         "bonus", "reward", "combo", "level", "up")
+
+
+def _spans(occupied):
+    edges = np.flatnonzero(np.diff(np.pad(occupied, (1, 1))))
+    return zip(edges[::2], edges[1::2])
+
+
+def _glyph(mask, size=GLYPH_SIZE):
+    rows = np.flatnonzero(mask.any(axis=1))
+    cropped = mask[rows[0]:rows[-1] + 1]
+    pixels = Image.fromarray(cropped.astype(np.uint8) * 255)
+    return np.asarray(pixels.resize(size, Image.Resampling.BILINEAR), dtype=np.float32) / 255
+
+
+@lru_cache(maxsize=1)
+def _templates():
+    letters, glyphs = [], []
+    for size in (10, 16):
+        font = ImageFont.load_default(size=size)
+        for letter in ascii_letters + digits + "+":
+            canvas = Image.new("L", (24, 24))
+            ImageDraw.Draw(canvas).text((2, 0), letter, font=font, fill=255)
+            mask = np.asarray(canvas) > 100
+            columns = np.flatnonzero(mask.any(axis=0))
+            letters.append(letter.lower())
+            glyphs.append(_glyph(mask[:, columns[0]:columns[-1] + 1]))
+    return letters, np.asarray(glyphs)
+
+
+@lru_cache(maxsize=1)
+def _word_templates():
+    templates = []
+    for size in (10, 16):
+        font = ImageFont.load_default(size=size)
+        for word in WORDS:
+            for spelling in (word, word.upper(), word.title()):
+                canvas = Image.new("L", (96, 24))
+                ImageDraw.Draw(canvas).text((2, 0), spelling, font=font, fill=255)
+                for threshold in (65, 115):
+                    mask = np.asarray(canvas) > threshold
+                    columns = np.flatnonzero(mask.any(axis=0))
+                    cropped = mask[:, columns[0]:columns[-1] + 1]
+                    templates.append((word, cropped.shape[1] / mask.any(axis=1).sum(),
+                                      _glyph(cropped, (32, 12))))
+    words, ratios, masks = zip(*templates)
+    return words, np.asarray(ratios), np.asarray(masks)
+
+
+def _word(mask):
+    words, ratios, templates = _word_templates()
+    ratio = mask.shape[1] / mask.any(axis=1).sum()
+    distance = np.abs(templates - _glyph(mask, (32, 12))).mean(axis=(1, 2))
+    distance += .2 * np.abs(np.log(ratios / ratio))
+    best = distance.argmin()
+    return words[best] if distance[best] <= .14 else None
+
+
+def _lines(mask):
+    for top, bottom in _spans(mask.any(axis=1)):
+        if not 4 <= bottom - top <= 48:
+            continue
+        row = mask[top:bottom]
+        spans = list(_spans(row.any(axis=0)))
+        if not 2 <= len(spans) <= 64:
+            continue
+        if word := _word(row[:, spans[0][0]:spans[-1][1]]):
+            yield word
+            continue
+        letters, templates = _templates()
+        space = max(2, round((bottom - top) * .33))
+        groups = [[spans[0]]]
+        for start, end in spans[1:]:
+            if start - groups[-1][-1][1] >= space:
+                groups.append([])
+            groups[-1].append((start, end))
+        text = []
+        for group in groups:
+            word = _word(row[:, group[0][0]:group[-1][1]])
+            if word is None:
+                chars = []
+                for start, end in group:
+                    distances = np.abs(templates - _glyph(row[:, start:end])).mean(axis=(1, 2))
+                    index = distances.argmin()
+                    chars.append(letters[index] if distances[index] <= .18 else "?")
+                word = "".join(chars)
+            text.append(word)
+        yield " ".join(text)
+
+
+def classify_prompt(image):
+    if min(image.shape[:2]) < 4:
+        return None
+    light = image.max(axis=2).astype(np.int16)
+    contrast = light - int(np.median(light))
+    retry = False
+    for threshold in (38, 95, -38):
+        mask = contrast * (1 if threshold > 0 else -1) > abs(threshold)
+        if not .005 <= mask.mean() <= .45:
+            continue
+        for text in _lines(mask):
+            if REWARD.search(text):
+                return "reward"
+            retry |= RETRY.search(text) is not None
+    return "retry" if retry else None
