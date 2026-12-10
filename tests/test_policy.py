@@ -53,6 +53,12 @@ def test_maze_steering_checks_axis_even_when_diagonal_is_clear():
     assert params["key"] == "ArrowUp"
 
 
+def test_gameplay_can_use_key_that_also_restarts():
+    policy = Policy()
+    obs = observation(controls="Press Space to jump. Press Space to restart.")
+    assert policy.step(obs, tool_specs()) == ("press_key", {"key": "Space", "duration_ms": 200})
+
+
 def test_feedback_and_elapsed_rollback():
     policy = Policy()
     specs = tool_specs()
