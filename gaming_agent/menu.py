@@ -112,12 +112,16 @@ class MenuNavigator:
         self.restart = brief.controls.keys_for("restart")
         self.click, self.any_key = brief.controls.click, brief.controls.any_key
         self.keys = brief.keys
+        self.gameplay_keys = tuple(key for key in brief.controls.keys_for("gameplay")
+                                   if key not in self.start and key not in self.restart)
         self.started = False
         self.state = "loading"
         self.previous = self.anchor = None
         self.title = self.prompt = None
         self.playfield = None
         self.keyboard_entry = None
+        self.probe = None
+        self.unresponsive = self.reactive_field = None
         self.quiet = 0
         self.turn = 0
         self.tried = set()
@@ -131,6 +135,22 @@ class MenuNavigator:
         motion = _difference(previous, image)
         self.previous = image
         self.quiet = self.quiet + 1 if motion is not None and motion < .007 else 0
+        if self.probe is not None:
+            turn, frame = self.probe
+            reaction = _difference(frame, image)
+            if reaction is not None and reaction >= .007:
+                self.probe = None
+                self.reactive_field = image
+                if not self.started:
+                    self.title, self.playfield = self.anchor, image
+                self.started, self.state = True, "playing"
+                self.tried.clear()
+                self.anchor = image
+                return None
+            if self.turn - turn < 3:
+                return actions.make("wait", duration_ms=150)
+            self.probe = None
+            self.unresponsive = frame
         if self.started and self.restart:
             if self.prompt is not None:
                 y, columns, text = self.prompt
@@ -166,6 +186,9 @@ class MenuNavigator:
                     and (self.start or self.any_key) and not self.click):
                 candidates = [b for b in candidates
                               if _difference(_button_region(playfield, b), _button_region(image, b)) > .08]
+            if self.reactive_field is not None and self.reactive_field.shape == image.shape:
+                candidates = [b for b in candidates if
+                              _difference(_button_region(self.reactive_field, b), _button_region(image, b)) > .08]
         modal = bool(candidates) and (flat or self.quiet >= 2) and (
             self.click or self.quiet >= 2 or len(candidates) >= 2)
         if image.max() < 18:
@@ -196,6 +219,15 @@ class MenuNavigator:
             if state == "playing" and changed is not None and changed > .012:
                 self.worked[source] = choice
             self.pending = None
+
+        if (modal and state in ("menu", "dialog", "paused") and self.quiet >= 2
+                and (self.started or self.keyboard_entry is not None)):
+            delta = _difference(self.unresponsive, image)
+            if delta is None or delta >= .007:
+                for key in self.gameplay_keys:
+                    if probe := actions.key(key):
+                        self.probe = self.turn, image
+                        return probe
 
         if state != self.state or next_menu:
             self.tried.clear()

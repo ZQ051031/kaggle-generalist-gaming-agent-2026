@@ -187,3 +187,54 @@ def test_keyboard_start_can_open_a_stable_textured_menu():
     tool, params = nav.step(menu, actions)
     assert tool == "click"
     assert abs(params["y"] - 290) < 20
+
+
+def _two_panel_scene():
+    nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start. Arrow keys to move."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    title = screen()
+    field = np.broadcast_to(np.arange(70, 182, dtype=np.uint8)[None, :, None], title.shape)
+    assert nav.step(title, actions)[1]["key"] == "Enter"
+    for _ in range(3):
+        nav.step(field, actions)
+    assert nav.state == "playing"
+    panels = field.copy()
+    panels[23:36, 36:77] = screen(29, x=56)[23:36, 36:77]
+    panels[44:57, 36:77] = screen(50, x=56)[44:57, 36:77]
+    for _ in range(2):
+        assert nav.step(panels, actions) is None
+    return nav, actions, panels
+
+
+def test_gameplay_reaction_prevents_clicking_status_panels():
+    nav, actions, panels = _two_panel_scene()
+    assert nav.step(panels, actions)[1]["key"] == "ArrowLeft"
+    reacted = panels.copy()
+    reacted[60:72, 22:34] = 235
+    assert nav.step(panels, actions)[0] == "wait"
+    assert nav.step(reacted, actions) is None
+    for _ in range(6):
+        assert nav.step(reacted, actions) is None
+        assert nav.state == "playing"
+
+
+def test_unresponsive_textured_menu_gets_clicked_after_probe():
+    nav, actions, panels = _two_panel_scene()
+    assert nav.step(panels, actions)[1]["key"] == "ArrowLeft"
+    for _ in range(2):
+        assert nav.step(panels, actions)[0] == "wait"
+    assert nav.step(panels, actions)[0] == "click"
+
+
+def test_probes_two_status_panels_visible_at_keyboard_entry():
+    _, _, panels = _two_panel_scene()
+    nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start. Arrow keys to move."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    assert nav.step(screen(), actions)[1]["key"] == "Enter"
+    for _ in range(2):
+        assert nav.step(panels, actions)[0] == "wait"
+    assert nav.step(panels, actions)[1]["key"] == "ArrowLeft"
+    reacted = panels.copy()
+    reacted[60:72, 22:34] = 235
+    assert nav.step(reacted, actions) is None
+    assert nav.state == "playing"
