@@ -89,6 +89,12 @@ def test_one_key_can_have_multiple_purposes_in_one_clause():
     assert brief.controls.keys_for("gameplay") == ("Space",)
 
 
+def test_again_after_dying_is_a_restart_cue():
+    brief = Brief.parse({"controls": "Press Q again after dying"})
+    assert brief.controls.keys_for("restart") == ("q",)
+    assert not brief.controls.keys_for("start")
+
+
 def test_bare_restart_clause_is_not_a_gameplay_binding():
     obs = observation(controls="Press X to fire; Space to restart")
     policy = Policy()

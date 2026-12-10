@@ -63,7 +63,8 @@ def parse_controls(text):
             purpose = purpose or scroll or menu_verb or bare_purpose or bare_scroll
             trailer = clause[match.end():]
             restart = (purpose in RESTART or
-                       purpose in START and re.match(r"\s+again\b", trailer))
+                       purpose in START and re.match(r"\s+again\b", trailer) or
+                       purpose == "again" and re.match(r"\s+after\b", trailer))
             role = "restart" if restart else _purpose_role(purpose)
             roles = [role if purpose else None]
             while purpose and (following := NEXT_PURPOSE.match(trailer)):
