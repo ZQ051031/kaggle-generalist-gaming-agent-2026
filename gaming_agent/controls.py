@@ -8,7 +8,8 @@ START = {"start", "begin", "play", "continue", "again"}
 RESTART = {"restart", "retry", "resume", "unpause"}
 ALIASES = {"space": "Space", "spacebar": "Space", "enter": "Enter", "return": "Enter",
            "escape": "Escape", "esc": "Escape", "shift": "Shift", "control": "Control", "tab": "Tab"}
-KEY_NAME = (r"(?:any\s+key|w\s*[/,]\s*a\s*[/,]\s*s\s*[/,]\s*d|wasd|"
+WASD_NAMES = r"(?:wasd|w\s*[/,]\s*a\s*[/,]\s*s\s*[/,]\s*d)"
+KEY_NAME = (rf"(?:any\s+key|{WASD_NAMES}|"
             r"left\s*(?:and|/|or)\s*right\s+arrows?|arrow(?:\s+keys?|s)?|"
             r"space(?:bar)?|enter|return|esc(?:ape)?|shift|control|tab|[a-z0-9])")
 KEY_TOKEN = r"(?<!\w)[\x60'\"\[]?{}\b[\x60'\"\]]*(?:\s+key\b)?"
@@ -21,14 +22,14 @@ BINDING = re.compile(
     rf"(?:\b(?:press|hold|use|tap|hit|key)\s+(?:the\s+)?({KEY_LIST})(?:{PURPOSE}|\s+({MENU_VERB})\b)?"
     rf"|^\s*({KEY_LIST}){PURPOSE})"
 )
-STANDALONE = re.compile(r"\s*(?:left\s*(?:and|/|or)\s*right\s+arrows?|arrow\s+keys?|"
+STANDALONE = re.compile(rf"\s*(?:{WASD_NAMES}|left\s*(?:and|/|or)\s*right\s+arrows?|arrow\s+keys?|"
                         r"spacebar|space\s+key)\s*")
 CLICK_START = re.compile(r"\b(?:click|tap)\s+(?:the\s+)?(?:play|start|ok|continue|resume)\b|"
                          r"\b(?:click|tap)\s+to\s+(?:play|start|begin)\b")
 
 
 def _expand_key(name):
-    if re.fullmatch(r"wasd|w\s*[/,]\s*a\s*[/,]\s*s\s*[/,]\s*d", name):
+    if re.fullmatch(WASD_NAMES, name):
         return WASD
     if "arrow" in name:
         return ARROWS
@@ -74,9 +75,9 @@ def parse_controls(text):
         if STANDALONE.fullmatch(clause):
             for name in KEY_NAMES.findall(clause):
                 keys = _expand_key(name)
-                if keys == ARROWS:
-                    directions.append(ARROWS)
-                bindings.extend((key, "gameplay" if keys == ARROWS else None) for key in keys)
+                if keys in (WASD, ARROWS):
+                    directions.append(keys)
+                bindings.extend((key, "gameplay" if keys in (WASD, ARROWS) else None) for key in keys)
     direction = WASD if WASD in directions else ARROWS if ARROWS in directions else ()
     classified = {key for key, role in bindings if role is not None}
     ordered = [(key, "gameplay") for key in direction]

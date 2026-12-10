@@ -69,6 +69,13 @@ def test_brief_includes_space_after_arrow_key_clause():
     assert "Space" in brief.keys
 
 
+def test_bare_wasd_uses_directional_gameplay_keys():
+    for controls in ("WASD", "W/A/S/D"):
+        policy = Policy()
+        assert policy.step(observation(controls=controls), tool_specs())[1]["key"] == "a"
+        assert policy.brief.direction == ("a", "d", "w", "s")
+
+
 def test_bare_restart_clause_is_not_a_gameplay_binding():
     obs = observation(controls="Press X to fire; Space to restart")
     policy = Policy()
