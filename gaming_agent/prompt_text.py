@@ -25,11 +25,17 @@ def _glyph(mask, size=GLYPH_SIZE):
     return np.asarray(pixels.resize(size, Image.Resampling.BILINEAR), dtype=np.float32) / 255
 
 
+def _default_fonts():
+    try:
+        return tuple(ImageFont.load_default(size=size) for size in (10, 16))
+    except TypeError:
+        return (ImageFont.load_default(),)
+
+
 @lru_cache(maxsize=1)
 def _templates():
     letters, glyphs = [], []
-    for size in (10, 16):
-        font = ImageFont.load_default(size=size)
+    for font in _default_fonts():
         for letter in ascii_letters + digits + "+":
             canvas = Image.new("L", (24, 24))
             ImageDraw.Draw(canvas).text((2, 0), letter, font=font, fill=255)
@@ -43,8 +49,7 @@ def _templates():
 @lru_cache(maxsize=1)
 def _word_templates():
     templates = []
-    for size in (10, 16):
-        font = ImageFont.load_default(size=size)
+    for font in _default_fonts():
         for word in WORDS:
             for spelling in (word, word.upper(), word.title()):
                 canvas = Image.new("L", (96, 24))
