@@ -1,6 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
+from gaming_agent import menu
 from gaming_agent.menu import MenuNavigator
 from gaming_agent.mock_protocol import tool_specs
 from gaming_agent.policy import Brief
@@ -116,6 +117,24 @@ def test_retry_text_still_triggers_restart():
     for _ in range(5):
         assert nav.step(np.asarray(field), actions) is None
     assert nav.step(np.asarray(field), actions)[1]["key"] == "r"
+
+
+def test_menu_falls_back_to_pixels_if_prompt_reader_raises(monkeypatch):
+    def broken_reader(image, **kwargs):
+        raise RuntimeError("prompt reader failed")
+
+    monkeypatch.setattr(menu, "classify_prompt", broken_reader)
+    nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = Image.new("RGB", (112, 84), "#555555")
+    assert nav.step(np.asarray(field), actions) is None
+    ImageDraw.Draw(field).text((22, 35), "PRESS R TO RETRY", fill="white")
+    for _ in range(5):
+        assert nav.step(np.asarray(field), actions) is None
+    assert nav.step(np.asarray(field), actions)[1]["key"] == "r"
+    assert nav.step(screen(42, x=56), actions)[0] == "wait"
+    assert nav.step(screen(42, x=56), actions)[0] == "wait"
+    nav.step(screen(42, x=56), actions)
 
 
 def test_successive_menus_can_share_the_same_button_position():

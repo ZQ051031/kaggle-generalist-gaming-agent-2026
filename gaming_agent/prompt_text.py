@@ -115,7 +115,8 @@ def _split_dashes(row, groups):
         start = 0
         for index, (left, right) in enumerate(group):
             if index and index < len(group) - 1 and _word(row[:, left:right]) == "—":
-                yield group[start:index]
+                if start < index:
+                    yield group[start:index]
                 start = index + 1
         yield group[start:]
 

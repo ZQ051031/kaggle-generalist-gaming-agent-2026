@@ -4,6 +4,14 @@ from PIL import Image, ImageDraw, ImageFont
 from gaming_agent import prompt_text
 
 
+def test_adjacent_dashes_do_not_create_empty_words(monkeypatch):
+    monkeypatch.setattr(prompt_text, "_word", lambda mask: "—" if mask.shape[1] == 2 else None)
+    row = np.ones((8, 13), dtype=bool)
+    assert list(prompt_text._split_dashes(row, [[(0, 3), (4, 6), (7, 9), (10, 13)]])) == [
+        [(0, 3)], [(10, 13)]
+    ]
+
+
 def test_continue_does_not_override_level_up_reward():
     image = Image.new("RGB", (160, 32), "#555555")
     ImageDraw.Draw(image).text((10, 10), "LEVEL UP — CONTINUE", fill="white")

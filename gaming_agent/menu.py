@@ -130,6 +130,13 @@ def _button_choice(button):
     return ("click", round(button.x / .04), round(button.y / .04))
 
 
+def _read_prompt(image, **options):
+    try:
+        return classify_prompt(image, **options)
+    except Exception:
+        return None
+
+
 class MenuNavigator:
     def __init__(self, brief):
         self.start = brief.controls.keys_for("start")
@@ -174,7 +181,7 @@ class MenuNavigator:
                     height = max(8, image.shape[0] // 9)
                     label = image[max(0, y - height):y + height + 1,
                                   max(0, columns[0] - height):columns[-1] + height + 1]
-                    if classify_prompt(label) not in ("reward", "claim"):
+                    if _read_prompt(label) not in ("reward", "claim"):
                         self.prompt = y, columns, image[y, columns][None]
                         self.quiet = 0
         if self.probe is not None:
@@ -219,7 +226,7 @@ class MenuNavigator:
                 candidates = [b for b in candidates if
                               _difference(_button_region(self.reactive_field, b), _button_region(image, b)) > .08]
             if self.started:
-                classified = [(b, classify_prompt(_button_region(button_image, b, margin=2)[3:-3]))
+                classified = [(b, _read_prompt(_button_region(button_image, b, margin=2)[3:-3]))
                               for b in candidates]
                 claims = [b for b, role in classified if role == "claim"]
                 self.claimed.intersection_update(_button_choice(b) for b in claims)
