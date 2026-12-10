@@ -91,6 +91,22 @@ def test_bonus_button_shape_is_not_clicked_during_play():
         assert nav.step(screen(42, x=56, label="BONUS"), actions) is None
 
 
+def test_claim_bonus_button_is_clicked_without_restarting():
+    nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = Image.new("RGB", (112, 84), "#555555")
+    assert nav.step(np.asarray(field), actions) is None
+    draw = ImageDraw.Draw(field)
+    draw.rectangle((24, 34, 88, 50), "#36363a", "#909094")
+    draw.text((28, 36), "Claim Bonus", fill="white")
+    results = [nav.step(np.asarray(field), actions) for _ in range(9)]
+    clicks = [action for action in results if action and action[0] == "click"]
+    assert len(clicks) == 1
+    assert abs(clicks[0][1]["x"] - 560) < 20
+    assert all(action is None or action[0] == "click" for action in results)
+    assert nav.state == "playing"
+
+
 def test_retry_text_still_triggers_restart():
     nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)

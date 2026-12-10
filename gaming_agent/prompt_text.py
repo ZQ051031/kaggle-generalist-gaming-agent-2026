@@ -9,9 +9,10 @@ from PIL import Image, ImageDraw, ImageFont
 RETRY = re.compile(r"\b(?:retry|try again|restart|game over)\b")
 CONTINUE = re.compile(r"\bcontinue\b")
 REWARD = re.compile(r"\b(?:bonus|reward|combo|level up)\b|^\+\d+$")
+CLAIM = re.compile(r"\b(?:claim|collect|redeem)\b")
 GLYPH_SIZE = (8, 12)
 WORDS = ("retry", "restart", "continue", "try", "again", "game", "over",
-         "bonus", "reward", "combo", "level", "up", "—")
+         "bonus", "reward", "combo", "level", "up", "claim", "collect", "redeem", "—")
 
 
 def _spans(occupied):
@@ -54,7 +55,10 @@ def _word_templates():
         for word in WORDS:
             for spelling in (word, word.upper(), word.title()):
                 canvas = Image.new("L", (96, 24))
-                ImageDraw.Draw(canvas).text((2, 0), spelling, font=font, fill=255)
+                try:
+                    ImageDraw.Draw(canvas).text((2, 0), spelling, font=font, fill=255)
+                except UnicodeEncodeError:
+                    continue
                 for threshold in (65, 115):
                     mask = np.asarray(canvas) > threshold
                     columns = np.flatnonzero(mask.any(axis=0))
@@ -121,14 +125,19 @@ def classify_prompt(image):
         return None
     light = image.max(axis=2).astype(np.int16)
     contrast = light - int(np.median(light))
-    reward = continuation = False
+    claim = reward = continuation = retry = False
     for threshold in (38, 95, -38):
         mask = contrast * (1 if threshold > 0 else -1) > abs(threshold)
         if not .005 <= mask.mean() <= .45:
             continue
         for text in _lines(mask):
-            if RETRY.search(text):
-                return "retry"
-            reward |= REWARD.search(text) is not None
+            reward_line = REWARD.search(text) is not None
+            claim |= reward_line and CLAIM.search(text) is not None
+            reward |= reward_line
+            retry |= RETRY.search(text) is not None
             continuation |= CONTINUE.search(text) is not None
+    if claim:
+        return "claim"
+    if retry:
+        return "retry"
     return "reward" if reward else "retry" if continuation else None

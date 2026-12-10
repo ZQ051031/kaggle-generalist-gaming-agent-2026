@@ -143,6 +143,7 @@ class MenuNavigator:
         self.pending = None
         self.clicked_frame = None
         self.worked = {}
+        self.claimed = set()
 
     def step(self, image, actions, jpeg=None):
         self.turn += 1
@@ -164,7 +165,7 @@ class MenuNavigator:
                     height = max(8, image.shape[0] // 9)
                     label = image[max(0, y - height):y + height + 1,
                                   max(0, columns[0] - height):columns[-1] + height + 1]
-                    if classify_prompt(label) != "reward":
+                    if classify_prompt(label) not in ("reward", "claim"):
                         self.prompt = y, columns, image[y, columns][None]
                         self.quiet = 0
         if self.probe is not None:
@@ -209,8 +210,23 @@ class MenuNavigator:
                 candidates = [b for b in candidates if
                               _difference(_button_region(self.reactive_field, b), _button_region(image, b)) > .08]
             if self.started:
-                candidates = [b for b in candidates
-                              if classify_prompt(_button_region(button_image, b, margin=2)[3:-3]) != "reward"]
+                classified = [(b, classify_prompt(_button_region(button_image, b, margin=2)[3:-3]))
+                              for b in candidates]
+                claims = [b for b, role in classified if role == "claim"]
+                self.claimed.intersection_update(_button_choice(b) for b in claims)
+                candidates = [b for b, role in classified if role not in ("reward", "claim")]
+                for button in claims:
+                    if self.prompt is not None:
+                        y, columns, _ = self.prompt
+                        rows, cols = _button_slices(image.shape, button, margin=2)
+                        if rows.start <= y < rows.stop and cols.start <= columns[0] and columns[-1] < cols.stop:
+                            self.prompt = None
+                    token = _button_choice(button)
+                    if token not in self.claimed:
+                        click = actions.pointer("click", int(button.x * actions.width), int(button.y * actions.height))
+                        if click:
+                            self.claimed.add(token)
+                            return click
         modal = bool(candidates) and (flat or self.quiet >= 2) and (
             self.click or self.quiet >= 2 or len(candidates) >= 2)
         if image.max() < 18:

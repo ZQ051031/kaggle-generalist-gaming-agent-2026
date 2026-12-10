@@ -24,6 +24,15 @@ def test_continue_without_reward_is_a_retry_cue():
     assert prompt_text.classify_prompt(np.asarray(image)) == "retry"
 
 
+def test_claim_words_with_reward_are_distinct_from_retry_and_reward():
+    for label in ("Claim Bonus", "Collect Reward", "Redeem Bonus"):
+        image = Image.new("RGB", (112, 44), "#555555")
+        draw = ImageDraw.Draw(image)
+        draw.text((10, 6), label, fill="white")
+        draw.text((10, 24), "CONTINUE", fill="white")
+        assert prompt_text.classify_prompt(np.asarray(image)) == "claim"
+
+
 def test_retry_overrides_reward_text_in_either_order():
     for labels in (("BONUS +50", "RETRY"), ("RETRY", "BONUS +50")):
         image = Image.new("RGB", (112, 44), "#555555")
