@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 
 from gaming_agent.mock_protocol import Observation, tool_specs
 from gaming_agent.model import LocalModel
-from gaming_agent.policy import Policy
+from gaming_agent.policy import Brief, Policy
 from gaming_agent.protocol import Actions, TOOLS
 from gaming_agent.vision import Blob, route, thumbnail
 
@@ -62,6 +62,11 @@ def test_gameplay_can_use_key_that_also_restarts():
 def test_gameplay_accepts_bare_binding_for_restart_key():
     obs = observation(controls="Enter to fire. Press Enter to restart.")
     assert Policy().step(obs, tool_specs()) == ("press_key", {"key": "Enter", "duration_ms": 200})
+
+
+def test_brief_includes_space_after_arrow_key_clause():
+    brief = Brief.parse({"controls": "Arrow keys to move; Space to jump"})
+    assert "Space" in brief.keys
 
 
 def test_control_prose_does_not_bind_space():

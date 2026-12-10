@@ -20,16 +20,14 @@ def _key_name(token):
 
 
 def _key_binding(token):
-    return rf"\b(?:press|hold|use|tap|hit)\s+{_key_name(token)}"
-
-
-def _bare_key_binding(token):
-    return rf"(?:^|[.;!?\n])\s*{_key_name(token)}\s+to\s+(\w+)"
+    name = _key_name(token)
+    return (rf"\b(?:press|hold|use|tap|hit)\s+{name}(?:\s+(?:to|for)\s+(\w+))?"
+            rf"|(?:^|[.;!?\n])\s*{name}\s+to\s+(\w+)")
 
 
 def _has_gameplay_binding(text, key):
-    pattern = _key_binding(key) + r"\s+(?:to|for)\s+(\w+)|" + _bare_key_binding(key)
-    return any((explicit or bare) not in MENU_PURPOSES for explicit, bare in re.findall(pattern, text))
+    return any((explicit or bare) not in MENU_PURPOSES
+               for explicit, bare in re.findall(_key_binding(key), text) if explicit or bare)
 
 
 @dataclass(frozen=True, slots=True)
