@@ -159,7 +159,7 @@ class MenuNavigator:
         self.pending = None
         self.clicked_frame = None
         self.worked = {}
-        self.claimed = set()
+        self.claimed = {}
 
     def step(self, image, actions, jpeg=None):
         self.turn += 1
@@ -229,7 +229,8 @@ class MenuNavigator:
                 classified = [(b, _read_prompt(_button_region(button_image, b, margin=2)[3:-3]))
                               for b in candidates]
                 claims = [b for b, role in classified if role == "claim"]
-                self.claimed.intersection_update(_button_choice(b) for b in claims)
+                self.claimed = {token: frame for token, frame in self.claimed.items()
+                                if any(_button_choice(b) == token for b in claims)}
                 candidates = [b for b, role in classified if role not in ("reward", "claim")]
                 for button in claims:
                     if self.prompt is not None:
@@ -238,10 +239,10 @@ class MenuNavigator:
                         if rows.start <= y < rows.stop and cols.start <= columns[0] and columns[-1] < cols.stop:
                             self.prompt = None
                     token = _button_choice(button)
-                    if token not in self.claimed:
+                    if token not in self.claimed or _button_label_changed(self.claimed[token], image, button):
                         click = actions.pointer("click", int(button.x * actions.width), int(button.y * actions.height))
                         if click:
-                            self.claimed.add(token)
+                            self.claimed[token] = image
                             return click
         modal = bool(candidates) and (flat or self.quiet >= 2) and (
             self.click or self.quiet >= 2 or len(candidates) >= 2)

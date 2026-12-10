@@ -108,6 +108,20 @@ def test_claim_bonus_button_is_clicked_without_restarting():
     assert nav.state == "playing"
 
 
+def test_new_claim_label_at_same_position_gets_clicked(monkeypatch):
+    monkeypatch.setattr(menu, "classify_prompt", lambda image, **options: "claim")
+    nav = MenuNavigator(Brief.parse({}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    assert nav.step(screen(), actions) is None
+    first = screen(42, x=56, label="CLAIM")
+    second = screen(42, x=56, label="REDEEM")
+    click = nav.step(first, actions)
+    assert click[0] == "click"
+    assert nav.step(first, actions) is None
+    assert nav.step(second, actions) == click
+    assert nav.step(second, actions) is None
+
+
 def test_retry_text_still_triggers_restart():
     nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)
