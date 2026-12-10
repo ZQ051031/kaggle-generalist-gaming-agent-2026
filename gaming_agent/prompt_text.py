@@ -122,17 +122,30 @@ def _split_dashes(row, groups):
         yield group[start:]
 
 
-def classify_prompt(image, *, button=False):
+def _label_lines(image):
     if min(image.shape[:2]) < 4:
-        return None
+        return
     light = image.max(axis=2).astype(np.int16)
     contrast = light - int(np.median(light))
-    claim = reward = continuation = retry = False
     for threshold in (38, 95, -38):
         mask = contrast * (1 if threshold > 0 else -1) > abs(threshold)
-        if not .005 <= mask.mean() <= .45:
-            continue
-        lines = _lines(mask)
+        if .005 <= mask.mean() <= .45:
+            yield _lines(mask)
+
+
+def read_claim_label(image):
+    labels = []
+    for lines in _label_lines(image):
+        texts = [text for text in lines if CLAIM.search(text) or CONTINUE.search(text)
+                 or REWARD.search(text) or BONUS_AMOUNT.fullmatch(text)]
+        if texts and all("?" not in text for text in texts):
+            labels.append(" ".join(texts))
+    return max(labels, key=len, default=None)
+
+
+def classify_prompt(image, *, button=False):
+    claim = reward = continuation = retry = False
+    for lines in _label_lines(image):
         if button:
             label = "\n".join(lines)
             amount = BONUS_AMOUNT.search(label) is not None

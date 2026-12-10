@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 from .controls import ARROWS
-from .prompt_text import classify_prompt
+from .prompt_text import classify_prompt, read_claim_label
 from .vision import thumbnail
 
 
@@ -161,15 +161,32 @@ def _claim_label(image, button, jpeg):
                     region = np.asarray(frame.crop((cols.start, rows.start, cols.stop, rows.stop)).convert("RGB"))
         except (OSError, TypeError, ValueError, Image.DecompressionBombError):
             pass
-    label = region[1:-1, 2:-2].max(axis=2)
-    if not label.size:
-        return None
-    return label > np.median(label) + 22
+    interior = region[1:-1, 2:-2]
+    label = interior.max(axis=2)
+    mask = label > np.median(label) + 22 if label.size else None
+    try:
+        return read_claim_label(interior), mask
+    except Exception:
+        return None, mask
 
 
 def _claim_label_changed(before, after):
-    return (before is not None and after is not None and before.shape == after.shape
-            and np.count_nonzero(before ^ after) >= 3)
+    before_text, before_mask = before
+    after_text, after_mask = after
+    if before_text and after_text:
+        return before_text != after_text
+    if before_mask is None or after_mask is None:
+        return False
+    if before_mask.shape != after_mask.shape:
+        masks = []
+        for mask in (before_mask, after_mask):
+            rows, cols = np.nonzero(mask)
+            if not rows.size:
+                return False
+            trimmed = mask[rows.min():rows.max() + 1, cols.min():cols.max() + 1]
+            masks.append(np.asarray(Image.fromarray(trimmed).resize((192, 48), Image.Resampling.NEAREST)))
+        before_mask, after_mask = masks
+    return np.count_nonzero(before_mask ^ after_mask) >= 3
 
 
 def _read_prompt(image, **options):

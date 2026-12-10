@@ -148,6 +148,27 @@ def test_small_claim_amount_change_gets_another_click(monkeypatch):
     assert nav.step(second[0], actions, second[1]) is None
 
 
+def test_resized_claim_with_new_amount_gets_clicked(monkeypatch):
+    monkeypatch.setattr(menu, "classify_prompt", lambda image, **options: "claim")
+    nav = MenuNavigator(Brief.parse({}))
+    actions = Actions(tool_specs(1600, 1120), 1600, 1120)
+    field = Image.new("RGB", (160, 112), "#555555")
+    assert nav.step(np.asarray(field), actions) is None
+
+    def offer(width, amount):
+        image = field.copy()
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((80 - width, 46, 80 + width, 65), "#36363a", "#909094")
+        draw.text((61, 50), f"Claim {amount}", fill="white")
+        return np.asarray(image)
+
+    first, second = offer(33, 25), offer(37, 26)
+    click = nav.step(first, actions)
+    assert click[0] == "click"
+    assert nav.step(second, actions) == click
+    assert nav.step(second, actions) is None
+
+
 def test_wrapped_claim_bonus_button_is_clicked():
     nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
     actions = Actions(tool_specs(1600, 1120), 1600, 1120)
