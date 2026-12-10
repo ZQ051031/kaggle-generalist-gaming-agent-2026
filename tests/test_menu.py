@@ -59,6 +59,18 @@ def test_uses_brief_start_and_restart_keys_only_outside_active_play():
     assert nav.state == "dialog"
 
 
+def test_restarts_when_new_retry_text_appears_over_a_dimmed_field():
+    nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = np.full((84, 112, 3), 120, dtype=np.uint8)
+    assert nav.step(field, actions) is None
+    end = field // 2
+    end[40, ::3] = 245
+    for _ in range(5):
+        assert nav.step(end, actions) is None
+    assert nav.step(end, actions)[1]["key"] == "r"
+
+
 def test_animated_menu_keeps_failed_button_attempts():
     nav = MenuNavigator(Brief.parse({"controls": "Click Play to start."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)

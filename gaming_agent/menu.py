@@ -123,7 +123,9 @@ class MenuNavigator:
                 y, columns, text = self.prompt
                 if previous.shape != image.shape or _difference(text, image[y, columns][None]) > .25:
                     self.prompt = None
-            if self.prompt is None and motion is not None and 0 < motion < .05:
+            dimmed = motion is not None and motion >= .05 and (
+                (previous.max(axis=2).astype(np.int16) - image.max(axis=2) > 12).mean() >= .05)
+            if self.prompt is None and motion is not None and (0 < motion < .05 or dimmed):
                 row = _new_text_row(previous, image)
                 if row is not None:
                     y, columns = row
