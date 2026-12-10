@@ -184,12 +184,13 @@ class Policy:
                 return self._choose([(proposed, None)])
         if reactive:
             return self._choose([(reactive, None)])
-        has_keys = bool(self.brief.controls.bindings)
         keys = self.brief.controls.keys_for("gameplay")
-        if not has_keys and not self.brief.pointer:
-            keys = (*ARROWS, "Enter", "Space")
+        exploring = not keys and (self.navigator.title is not None or not self.brief.controls.bindings)
+        if exploring and not self.brief.pointer:
+            menu_keys = self.navigator.start + self.navigator.restart
+            keys = tuple(key for key in (*ARROWS, "Enter", "Space") if key not in menu_keys)
         choices = [(actions.key(key), ("key", key)) for key in keys]
-        if self.brief.pointer or not has_keys:
+        if self.brief.pointer or exploring:
             tool = "move" if self.brief.pointer == "drag" else self.brief.pointer or "click"
             for x, y in ((.5, .5), (.25, .5), (.75, .5), (.5, .75), (.5, .25)):
                 choices.append((actions.pointer(tool, int(width * x), int(height * y)), (tool, x, y)))

@@ -95,6 +95,16 @@ def test_again_after_dying_is_a_restart_cue():
     assert not brief.controls.keys_for("start")
 
 
+def test_explores_after_description_only_keyboard_start():
+    title = observation(description="Press Q to start.")
+    field = observation(objects=[("#707070", (0, 0, 319, 239))])
+    policy = Policy()
+    assert policy.step(title, tool_specs())[1]["key"] == "q"
+    for _ in range(2):
+        assert policy.step(field, tool_specs())[0] == "wait"
+    assert policy.step(field, tool_specs())[1]["key"] == "ArrowLeft"
+
+
 def test_bare_restart_clause_is_not_a_gameplay_binding():
     obs = observation(controls="Press X to fire; Space to restart")
     policy = Policy()
