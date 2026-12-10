@@ -98,9 +98,18 @@ def _probe_reacted(before, after, candidates):
     if before.shape != after.shape:
         return False
     changed = np.max(np.abs(before.astype(np.int16) - after), axis=2) > 22
+    panel_changed = False
     for button in candidates:
-        changed[_button_slices(before.shape, button, margin=2)] = False
-    return changed.mean() >= .007
+        panel = changed[_button_slices(before.shape, button, margin=2)]
+        panel_changed |= panel.any()
+        panel[:] = False
+    if changed.mean() >= .007:
+        return True
+    if not panel_changed:
+        return False
+    for button in candidates:
+        changed[_button_slices(before.shape, button, margin=4)] = False
+    return changed.mean() >= .003
 
 
 def _button_label_changed(before, after, button):

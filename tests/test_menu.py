@@ -236,11 +236,14 @@ def test_keyboard_start_can_open_a_stable_textured_menu():
     assert abs(params["y"] - 290) < 20
 
 
-def _two_panel_scene():
+def _two_panel_scene(small_player=False):
     nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start. Arrow keys to move."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)
     title = screen()
     field = np.broadcast_to(np.arange(70, 182, dtype=np.uint8)[None, :, None], title.shape)
+    if small_player:
+        field = field.copy()
+        field[65:69, 24:28] = 230
     assert nav.step(title, actions)[1]["key"] == "Enter"
     for _ in range(3):
         nav.step(field, actions)
@@ -259,6 +262,19 @@ def test_gameplay_reaction_prevents_clicking_status_panels():
     reacted = panels.copy()
     reacted[60:72, 22:34] = 235
     assert nav.step(panels, actions)[0] == "wait"
+    assert nav.step(reacted, actions) is None
+    for _ in range(6):
+        assert nav.step(reacted, actions) is None
+        assert nav.state == "playing"
+
+
+def test_small_player_movement_with_status_update_prevents_panel_clicks():
+    nav, actions, panels = _two_panel_scene(small_player=True)
+    assert nav.step(panels, actions)[1]["key"] == "ArrowLeft"
+    reacted = panels.copy()
+    reacted[65:69, 24:28] = np.arange(94, 98, dtype=np.uint8)[None, :, None]
+    reacted[65:69, 20:24] = 230
+    reacted[23:36, 36:77] = screen(29, x=56, label="HP: 9")[23:36, 36:77]
     assert nav.step(reacted, actions) is None
     for _ in range(6):
         assert nav.step(reacted, actions) is None
