@@ -149,6 +149,19 @@ class MenuNavigator:
         motion = _difference(previous, image)
         self.previous = image
         self.quiet = self.quiet + 1 if motion is not None and motion < .007 else 0
+        if (self.started or self.probe is not None) and self.restart:
+            if self.prompt is not None:
+                y, columns, text = self.prompt
+                if previous.shape != image.shape or _difference(text, image[y, columns][None]) > .25:
+                    self.prompt = None
+            dimmed = motion is not None and motion >= .05 and (
+                (previous.max(axis=2).astype(np.int16) - image.max(axis=2) > 12).mean() >= .05)
+            if self.prompt is None and motion is not None and (0 < motion < .05 or dimmed):
+                row = _new_text_row(previous, image)
+                if row is not None:
+                    y, columns = row
+                    self.prompt = y, columns, image[y, columns][None]
+                    self.quiet = 0
         if self.probe is not None:
             turn, frame, candidates = self.probe
             if _probe_reacted(frame, image, candidates):
@@ -164,19 +177,6 @@ class MenuNavigator:
                 return actions.make("wait", duration_ms=150)
             self.probe = None
             self.unresponsive = image
-        if self.started and self.restart:
-            if self.prompt is not None:
-                y, columns, text = self.prompt
-                if previous.shape != image.shape or _difference(text, image[y, columns][None]) > .25:
-                    self.prompt = None
-            dimmed = motion is not None and motion >= .05 and (
-                (previous.max(axis=2).astype(np.int16) - image.max(axis=2) > 12).mean() >= .05)
-            if self.prompt is None and motion is not None and (0 < motion < .05 or dimmed):
-                row = _new_text_row(previous, image)
-                if row is not None:
-                    y, columns = row
-                    self.prompt = y, columns, image[y, columns][None]
-                    self.quiet = 0
         if self.pending and self.turn - self.pending[0] < 3:
             _, choice, source = self.pending
             if not self.started and source == "menu" and choice[0] == "key":

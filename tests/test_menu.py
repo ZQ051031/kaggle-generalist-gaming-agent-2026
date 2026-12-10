@@ -236,6 +236,21 @@ def test_focus_highlight_does_not_count_as_gameplay_reaction():
     assert nav.step(focused, actions)[0] == "click"
 
 
+def test_gameplay_probe_records_retry_prompt_if_run_ends():
+    nav, actions, panels = _two_panel_scene()
+    nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start. Arrow keys to move. Press R to restart."}))
+    assert nav.step(screen(), actions)[1]["key"] == "Enter"
+    for _ in range(2):
+        assert nav.step(panels, actions)[0] == "wait"
+    assert nav.step(panels, actions)[1]["key"] == "ArrowLeft"
+    end = panels // 2
+    end[65, ::3] = 245
+    assert nav.step(end, actions) is None
+    for _ in range(4):
+        assert nav.step(end, actions) is None
+    assert nav.step(end, actions)[1]["key"] == "r"
+
+
 def test_probes_two_status_panels_visible_at_keyboard_entry():
     _, _, panels = _two_panel_scene()
     nav = MenuNavigator(Brief.parse({"controls": "Press Enter to start. Arrow keys to move."}))
