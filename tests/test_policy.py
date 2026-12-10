@@ -59,6 +59,11 @@ def test_gameplay_can_use_key_that_also_restarts():
     assert policy.step(obs, tool_specs()) == ("press_key", {"key": "Space", "duration_ms": 200})
 
 
+def test_gameplay_accepts_bare_binding_for_restart_key():
+    obs = observation(controls="Enter to fire. Press Enter to restart.")
+    assert Policy().step(obs, tool_specs()) == ("press_key", {"key": "Enter", "duration_ms": 200})
+
+
 def test_control_prose_does_not_bind_space():
     obs = observation(controls="Leave space for new blocks. Press R to rotate.")
     assert Policy().step(obs, tool_specs()) == ("press_key", {"key": "r", "duration_ms": 200})

@@ -14,14 +14,22 @@ WASD = ("a", "d", "w", "s")
 MENU_PURPOSES = {"start", "begin", "restart", "retry", "resume", "unpause"}
 
 
-def _key_binding(token):
+def _key_name(token):
     key = r"space(?:bar)?" if token == "Space" else re.escape(token.lower())
-    return rf"\b(?:press|hold|use|tap|hit)\s+[`'\"\[]?{key}\b[`'\"\]]*(?:\s+key\b)?"
+    return rf"[`'\"\[]?{key}\b[`'\"\]]*(?:\s+key\b)?"
+
+
+def _key_binding(token):
+    return rf"\b(?:press|hold|use|tap|hit)\s+{_key_name(token)}"
+
+
+def _bare_key_binding(token):
+    return rf"(?:^|[.;!?\n])\s*{_key_name(token)}\s+to\s+(\w+)"
 
 
 def _has_gameplay_binding(text, key):
-    pattern = _key_binding(key) + r"\s+(?:to|for)\s+(\w+)"
-    return any(purpose not in MENU_PURPOSES for purpose in re.findall(pattern, text))
+    pattern = _key_binding(key) + r"\s+(?:to|for)\s+(\w+)|" + _bare_key_binding(key)
+    return any((explicit or bare) not in MENU_PURPOSES for explicit, bare in re.findall(pattern, text))
 
 
 @dataclass(frozen=True, slots=True)
