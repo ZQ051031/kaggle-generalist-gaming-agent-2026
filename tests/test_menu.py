@@ -122,6 +122,20 @@ def test_new_claim_label_at_same_position_gets_clicked(monkeypatch):
     assert nav.step(second, actions) is None
 
 
+def test_wrapped_claim_bonus_button_is_clicked():
+    nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
+    actions = Actions(tool_specs(1600, 1120), 1600, 1120)
+    field = Image.new("RGB", (160, 112), "#555555")
+    assert nav.step(np.asarray(field), actions) is None
+    draw = ImageDraw.Draw(field)
+    draw.rectangle((50, 46, 111, 65), "#36363a", "#909094")
+    draw.text((62, 46), "Claim", fill="white")
+    draw.text((62, 55), "Bonus", fill="white")
+    results = [nav.step(np.asarray(field), actions) for _ in range(9)]
+    assert [action[0] for action in results if action] == ["click"]
+    assert nav.state == "playing"
+
+
 def test_retry_text_still_triggers_restart():
     nav = MenuNavigator(Brief.parse({"controls": "Press R to restart."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)

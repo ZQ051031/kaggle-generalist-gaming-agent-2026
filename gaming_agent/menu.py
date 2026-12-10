@@ -226,7 +226,7 @@ class MenuNavigator:
                 candidates = [b for b in candidates if
                               _difference(_button_region(self.reactive_field, b), _button_region(image, b)) > .08]
             if self.started:
-                classified = [(b, _read_prompt(_button_region(button_image, b, margin=2)[3:-3]))
+                classified = [(b, _read_prompt(_button_region(button_image, b, margin=2)[3:-3], button=True))
                               for b in candidates]
                 claims = [b for b, role in classified if role == "claim"]
                 self.claimed = {token: frame for token, frame in self.claimed.items()

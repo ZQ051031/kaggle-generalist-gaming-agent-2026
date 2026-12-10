@@ -121,7 +121,7 @@ def _split_dashes(row, groups):
         yield group[start:]
 
 
-def classify_prompt(image):
+def classify_prompt(image, *, button=False):
     if min(image.shape[:2]) < 4:
         return None
     light = image.max(axis=2).astype(np.int16)
@@ -131,7 +131,10 @@ def classify_prompt(image):
         mask = contrast * (1 if threshold > 0 else -1) > abs(threshold)
         if not .005 <= mask.mean() <= .45:
             continue
-        for text in _lines(mask):
+        lines = _lines(mask)
+        if button:
+            lines = (" ".join(lines),)
+        for text in lines:
             reward_line = REWARD.search(text) is not None
             claim |= reward_line and CLAIM.search(text) is not None
             reward |= reward_line
