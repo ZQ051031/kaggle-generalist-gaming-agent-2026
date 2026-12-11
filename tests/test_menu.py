@@ -299,7 +299,26 @@ def test_stalled_run_with_tiny_restart_prompt_uses_known_restart_key():
         for _ in range(10):
             assert nav.step(terminal, actions) is None
         attempts = [nav.step(terminal if turn % 2 else terminal_alt, actions) for turn in range(80)]
-        assert [action[1]["key"] for action in attempts if action and action[0] == "press_key"] == ["r"]
+        assert [action[1]["key"] for action in attempts if action and action[0] == "press_key"] == [
+            "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "r"
+        ]
+
+
+def test_small_avatar_responds_to_input_without_triggering_restart():
+    nav = MenuNavigator(Brief.parse({"controls": "Arrow keys to move. Press R to restart."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = np.broadcast_to(np.arange(70, 182, dtype=np.uint8)[None, :, None], (84, 112, 3))
+    for offset in (0, 16, 32, 48, 64):
+        nav.step(np.roll(field, offset, axis=1), actions)
+    field = np.roll(field, 64, axis=1)
+    avatar_x = 15
+    for _ in range(60):
+        frame = field.copy()
+        frame[62:65, avatar_x:avatar_x + 3] = 250
+        action = nav.step(frame, actions) or actions.key("ArrowRight")
+        if action[0] == "press_key":
+            assert action[1]["key"] != "r"
+            avatar_x += -1 if action[1]["key"] == "ArrowLeft" else 1
 
 
 def test_restarts_when_keyboard_title_returns():

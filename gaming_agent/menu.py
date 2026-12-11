@@ -6,6 +6,7 @@ from PIL import Image
 
 from .controls import ARROWS
 from .prompt_text import classify_prompt, read_claim_label
+from .protocol import field
 from .vision import thumbnail
 
 
@@ -222,28 +223,60 @@ class MenuNavigator:
         self.claimed = {}
         self.activity_frame = None
         self.active_frames = self.stalled_frames = 0
+        self.stall_baseline = []
+        self.stall_probe = None
 
-    def _restart_if_stalled(self, image, actions):
+    def _restart_if_stalled(self, image, actions, last_action):
         if not self.restart or not self.gameplay_keys:
+            return None
+        if self.stall_probe is not None:
+            turn, keys = self.stall_probe
+            refused = self.turn == turn + 1 and field(last_action, "ok") is False
+            if refused or not any(
+                frame.shape == image.shape
+                and np.count_nonzero(np.max(np.abs(frame - image), axis=2) > 22) < 4
+                for frame in self.stall_baseline
+            ):
+                self.stall_probe = None
+                self.stall_baseline.clear()
+                self.stalled_frames = 0
+                self.activity_frame = image
+                return None
+            if self.turn - turn < 3:
+                return actions.make("wait", duration_ms=150)
+            if keys:
+                self.stall_probe = self.turn, keys[1:]
+                return keys[0]
+            self.stall_probe = None
+            self.stall_baseline.clear()
+            self.active_frames = 0
+            for key in self.restart:
+                if action := actions.key(key):
+                    self.pending = self.turn, ("key", key), "playing"
+                    return action
             return None
         motion = _difference(self.activity_frame, image)
         if motion is None or motion >= .012:
             self.activity_frame = image
             self.stalled_frames = 0
+            self.stall_baseline.clear()
             if motion is not None:
                 self.active_frames = min(3, self.active_frames + 1)
             return None
         self.stalled_frames += 1
         if self.active_frames < 3 or self.stalled_frames < 20:
             return None
-        for key in self.restart:
-            if action := actions.key(key):
-                self.active_frames = 0
-                self.pending = self.turn, ("key", key), "playing"
-                return action
-        return None
+        wait = actions.make("wait", duration_ms=150)
+        probes = tuple(action for key in self.gameplay_keys if (action := actions.key(key)))
+        if wait is None or not probes:
+            return None
+        self.stall_baseline.append(image.astype(np.int16))
+        if len(self.stall_baseline) < 5:
+            return wait
+        self.stall_probe = self.turn, probes[1:]
+        return probes[0]
 
-    def step(self, image, actions, jpeg=None):
+    def step(self, image, actions, jpeg=None, last_action=None):
         self.turn += 1
         previous = self.previous
         motion = _difference(previous, image)
@@ -364,6 +397,8 @@ class MenuNavigator:
             if delta is None or delta >= .007:
                 for key in self.gameplay_keys:
                     if probe := actions.key(key):
+                        self.stall_probe = None
+                        self.stall_baseline.clear()
                         self.probe = self.turn, image, candidates, key
                         return probe
 
@@ -377,7 +412,9 @@ class MenuNavigator:
             if not self.started:
                 self.playfield = image
             self.started = True
-            return self._restart_if_stalled(image, actions)
+            return self._restart_if_stalled(image, actions, last_action)
+        self.stall_probe = None
+        self.stall_baseline.clear()
         if state == "loading":
             return actions.make("wait", duration_ms=150)
 

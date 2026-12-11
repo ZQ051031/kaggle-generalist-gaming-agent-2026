@@ -168,8 +168,9 @@ class Policy:
         if type(width) is not int or type(height) is not int or min(width, height) <= 0:
             return SKIP
         actions = Actions(tools, width, height)
-        self._reward(info, hud_signature(image), field(obs, "last_action"))
-        if navigation := self.navigator.step(image, actions, jpeg):
+        last_action = field(obs, "last_action")
+        self._reward(info, hud_signature(image), last_action)
+        if navigation := self.navigator.step(image, actions, jpeg, last_action):
             self.last_choice = self.last_target = None
             self.previous = image
             return navigation
