@@ -220,6 +220,28 @@ class MenuNavigator:
         self.clicked_frame = None
         self.worked = {}
         self.claimed = {}
+        self.activity_frame = None
+        self.active_frames = self.stalled_frames = 0
+
+    def _restart_if_stalled(self, image, actions):
+        if not self.restart or not self.gameplay_keys:
+            return None
+        motion = _difference(self.activity_frame, image)
+        if motion is None or motion >= .012:
+            self.activity_frame = image
+            self.stalled_frames = 0
+            if motion is not None:
+                self.active_frames = min(3, self.active_frames + 1)
+            return None
+        self.stalled_frames += 1
+        if self.active_frames < 3 or self.stalled_frames < 20:
+            return None
+        for key in self.restart:
+            if action := actions.key(key):
+                self.active_frames = 0
+                self.pending = self.turn, ("key", key), "playing"
+                return action
+        return None
 
     def step(self, image, actions, jpeg=None):
         self.turn += 1
@@ -355,7 +377,7 @@ class MenuNavigator:
             if not self.started:
                 self.playfield = image
             self.started = True
-            return None
+            return self._restart_if_stalled(image, actions)
         if state == "loading":
             return actions.make("wait", duration_ms=150)
 

@@ -281,6 +281,27 @@ def test_quiet_gameplay_is_not_a_restart_dialog():
         assert nav.state == "playing"
 
 
+def test_stalled_run_with_tiny_restart_prompt_uses_known_restart_key():
+    nav = MenuNavigator(Brief.parse({"controls": "Press any key to begin. Arrow keys to move. Press R to play again."}))
+    actions = Actions(tool_specs(1120, 840), 1120, 840)
+    field = np.broadcast_to(np.arange(70, 182, dtype=np.uint8)[None, :, None], (84, 112, 3)).copy()
+    assert nav.step(screen(), actions)[1]["key"] == "ArrowLeft"
+    for _ in range(3):
+        nav.step(field, actions)
+    for _ in range(2):
+        for _ in range(4):
+            field = np.roll(field, 16, axis=1)
+            assert nav.step(field, actions) is None
+        terminal = field.copy()
+        terminal[59, 3:33:3] = 220
+        terminal_alt = terminal.copy()
+        terminal_alt[60, 34:42] = 230
+        for _ in range(10):
+            assert nav.step(terminal, actions) is None
+        attempts = [nav.step(terminal if turn % 2 else terminal_alt, actions) for turn in range(80)]
+        assert [action[1]["key"] for action in attempts if action and action[0] == "press_key"] == ["r"]
+
+
 def test_restarts_when_keyboard_title_returns():
     nav = MenuNavigator(Brief.parse({"controls": "Press Space to start, and again after dying."}))
     actions = Actions(tool_specs(1120, 840), 1120, 840)
